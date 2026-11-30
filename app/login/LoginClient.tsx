@@ -61,7 +61,7 @@ export default function LoginPage() {
             fontFamily: 'ui-monospace, Menlo, monospace',
           }}
         >
-          Pocket Portfolio — not PocketFolio, not Pocket Folio, not Pocketfolio.com.
+          Official Pocket Portfolio · pocketportfolio.app
         </p>
 
         {loading ? (

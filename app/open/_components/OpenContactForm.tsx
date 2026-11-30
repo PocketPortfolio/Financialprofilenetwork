@@ -54,6 +54,9 @@ export default function OpenContactForm() {
         utm_campaign: firstTouch?.utm_campaign,
         referrer: firstTouch?.referrer,
       });
+      const submitPath =
+        typeof window !== 'undefined' ? window.location.pathname || '/' : '/';
+      const landingPath = firstTouch?.landing_path || submitPath;
       const res = await fetch('/api/open-portfolio/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -64,6 +67,17 @@ export default function OpenContactForm() {
           context,
           message,
           attributionChannel,
+          path: landingPath,
+          source:
+            submitPath === '/architecture'
+              ? 'architecture_page'
+              : submitPath.startsWith('/tier1')
+                ? 'tier1_design_partner'
+                : 'open_portfolio_landing',
+          utmSource: firstTouch?.utm_source || undefined,
+          utmMedium: firstTouch?.utm_medium || undefined,
+          utmCampaign: firstTouch?.utm_campaign || undefined,
+          utmContent: firstTouch?.utm_content || undefined,
         }),
       });
       if (!res.ok) {

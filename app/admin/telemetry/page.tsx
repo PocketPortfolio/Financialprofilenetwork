@@ -60,11 +60,13 @@ interface TelemetryPayload {
     won: number;
     lost: number;
     byChannel: Record<string, number>;
+    byPath?: Record<string, number>;
     last7DaysQualified: number;
     openSerpClicks: number;
     gaFormStarted: number;
     gaFormSubmitted: number;
     gaQualified: number;
+    gaArchitectureCta?: number;
     scoreboard?: {
       targetPillarClicks14d: number;
       targetTaggedSubmits14d: number;
@@ -380,6 +382,15 @@ export default function AdminGrowthTelemetryPage() {
               }
             />
             <PinCard
+              label="Architecture CTA (GA4)"
+              value={
+                data?.conversionFunnel
+                  ? String(data.conversionFunnel.gaArchitectureCta ?? 0)
+                  : '—'
+              }
+              hint="architecture_cta_click"
+            />
+            <PinCard
               label="Form started (GA4)"
               value={data?.conversionFunnel ? String(data.conversionFunnel.gaFormStarted) : '—'}
               hint="homepage_form_started"
@@ -432,16 +443,36 @@ export default function AdminGrowthTelemetryPage() {
           </div>
           {data?.conversionFunnel?.byChannel &&
           Object.keys(data.conversionFunnel.byChannel).length > 0 ? (
-            <p style={{ fontSize: 13, color: 'var(--text-muted)', fontFamily: 'ui-monospace, monospace' }}>
-              By channel:{' '}
-              {Object.entries(data.conversionFunnel.byChannel)
-                .map(([k, v]) => `${k}=${v}`)
-                .join(' · ')}
-              {' · '}
-              <Link href="/admin/analytics" style={{ color: 'var(--accent-warm)' }}>
-                Promote leads in analytics →
-              </Link>
-            </p>
+            <div>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', fontFamily: 'ui-monospace, monospace', margin: 0 }}>
+                By channel:{' '}
+                {Object.entries(data.conversionFunnel.byChannel)
+                  .map(([k, v]) => `${k}=${v}`)
+                  .join(' · ')}
+                {' · '}
+                <Link href="/admin/analytics" style={{ color: 'var(--accent-warm)' }}>
+                  Promote leads in analytics →
+                </Link>
+              </p>
+              {data.conversionFunnel.byPath &&
+              Object.keys(data.conversionFunnel.byPath).length > 0 ? (
+                <p
+                  style={{
+                    fontSize: 13,
+                    color: 'var(--text-muted)',
+                    fontFamily: 'ui-monospace, monospace',
+                    margin: '8px 0 0',
+                  }}
+                >
+                  By path:{' '}
+                  {Object.entries(data.conversionFunnel.byPath)
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 8)
+                    .map(([k, v]) => `${k}=${v}`)
+                    .join(' · ')}
+                </p>
+              ) : null}
+            </div>
           ) : (
             <p style={{ fontSize: 13, color: 'var(--text-muted)', fontFamily: 'ui-monospace, monospace' }}>
               No Open contact leads in window yet.{' '}

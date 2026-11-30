@@ -42,6 +42,18 @@ export interface OpenPortfolioLeadPayload {
   pipelineStage?: 'inquiry' | 'qualified_opportunity' | 'won' | 'lost';
   /** Attribution: organic | ai | authority | outbound | unknown */
   attributionChannel?: 'organic' | 'ai' | 'authority' | 'outbound' | 'unknown';
+  /** First-touch or submit landing path (e.g. /architecture) — never hardcode '/'. */
+  path?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmContent?: string;
+}
+
+function clampPath(raw: string | undefined): string {
+  const p = (raw || '').trim();
+  if (!p || p === '/') return '/';
+  return p.length > 300 ? p.slice(0, 300) : p;
 }
 
 /** Persist a single Open Portfolio contact-form submission. Best-effort. */
@@ -59,7 +71,11 @@ export async function recordOpenPortfolioContactLead(
     pipelineStage: payload.pipelineStage ?? 'inquiry',
     attributionChannel: payload.attributionChannel ?? 'unknown',
     createdAt: Timestamp.now(),
-    path: '/',
+    path: clampPath(payload.path),
+    utmSource: payload.utmSource?.trim() || null,
+    utmMedium: payload.utmMedium?.trim() || null,
+    utmCampaign: payload.utmCampaign?.trim() || null,
+    utmContent: payload.utmContent?.trim() || null,
   });
 }
 
@@ -95,6 +111,8 @@ export type OpenPortfolioLeadRow = {
   pipelineStage?: OpenPortfolioLeadPayload['pipelineStage'];
   attributionChannel?: OpenPortfolioLeadPayload['attributionChannel'];
   source?: string;
+  path?: string;
+  utmCampaign?: string;
   qualifiedAt?: string;
 };
 
@@ -104,6 +122,7 @@ export type OpenPortfolioConversionFunnel = {
   won: number;
   lost: number;
   byChannel: Record<string, number>;
+  byPath: Record<string, number>;
   last7DaysQualified: number;
 };
 
@@ -146,6 +165,8 @@ function mapLeadDoc(
     pipelineStage: stage,
     attributionChannel: channel,
     source: typeof data.source === 'string' ? data.source : undefined,
+    path: typeof data.path === 'string' ? data.path : undefined,
+    utmCampaign: typeof data.utmCampaign === 'string' ? data.utmCampaign : undefined,
     qualifiedAt: qualified?.toDate?.()?.toISOString(),
   };
 }
@@ -216,16 +237,20 @@ export async function getOpenPortfolioConversionFunnel(
         won: 0,
         lost: 0,
         byChannel: {},
+        byPath: {},
         last7DaysQualified: 0,
         error: analytics.error,
       };
     }
     const byChannel: Record<string, number> = {};
+    const byPath: Record<string, number> = {};
     let last7DaysQualified = 0;
     const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
     for (const row of analytics.signups) {
       const ch = row.attributionChannel ?? 'unknown';
       byChannel[ch] = (byChannel[ch] ?? 0) + 1;
+      const pathKey = row.path && row.path !== '/' ? row.path : 'unknown_or_legacy_root';
+      byPath[pathKey] = (byPath[pathKey] ?? 0) + 1;
       if (
         row.pipelineStage === 'qualified_opportunity' &&
         row.qualifiedAt &&
@@ -240,6 +265,7 @@ export async function getOpenPortfolioConversionFunnel(
       won: analytics.byPipelineStage.won ?? 0,
       lost: analytics.byPipelineStage.lost ?? 0,
       byChannel,
+      byPath,
       last7DaysQualified,
     };
   } catch (e: unknown) {
@@ -250,6 +276,7 @@ export async function getOpenPortfolioConversionFunnel(
       won: 0,
       lost: 0,
       byChannel: {},
+      byPath: {},
       last7DaysQualified: 0,
       error: message,
     };

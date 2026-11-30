@@ -14,24 +14,26 @@
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import { Github, Linkedin } from 'lucide-react';
 
 import { generateMetadata as genMeta } from '@/app/lib/seo/meta';
 import ProductionNavbar from '@/app/components/marketing/ProductionNavbar';
 import {
   LAST_HUMAN_VERIFIED,
+  LAST_HUMAN_VERIFIED_DATETIME,
   MOAT_CLAIMS,
-  ORG,
+  OPEN_URLS,
   PERSON_ABBA,
   POSITIONING,
+  SURFACE_ORG,
   URLS,
+  type Surface,
 } from '@/lib/canonical-claims';
+import { isOpenPortfolioHost } from '@/lib/surface-host';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
-
-const PAGE_URL = URLS.personAbba;
-const PERSON_ID = `${URLS.press}#abba-lawal`;
 
 // Panel photo (UK Black Business Show): source + responsive variants under public/press/abba/.
 // Rebuild from IMG_9086-original.png: `node scripts/build-press-image-variants.mjs`
@@ -40,17 +42,28 @@ const PORTRAIT_SIZES = '340px';
 const PORTRAIT_SRC_SET_AVIF = `${PORTRAIT_STEM}-820.avif 820w, ${PORTRAIT_STEM}-1640.avif 1640w, ${PORTRAIT_STEM}-3072.avif 3072w`;
 const PORTRAIT_SRC_SET_WEBP = `${PORTRAIT_STEM}-820.webp 820w, ${PORTRAIT_STEM}-1640.webp 1640w, ${PORTRAIT_STEM}-3072.webp 3072w`;
 const PORTRAIT_SRC_SET_JPG = `${PORTRAIT_STEM}-820.jpg 820w, ${PORTRAIT_STEM}-1640.jpg 1640w, ${PORTRAIT_STEM}-3072.jpg 3072w`;
-/** Canonical still for crawlers — same path as production press kit. */
-const PORTRAIT_CANONICAL_URL = `${ORG.url}/press/abba/IMG_9086-original.png`;
 const PORTRAIT_CAPTION =
   'Abba Lawal speaking on a panel at the UK Black Business Show 2024 (JPMorgan Chase / Moody\u2019s stage).';
 const PORTRAIT_CREDIT = 'UK Black Business Show 2024';
+const PORTRAIT_COPYRIGHT =
+  'UK Black Business Show 2024. Editorial press use only; commercial reuse requires written permission.';
 
 export const metadata: Metadata = genMeta({
   title: `${PERSON_ABBA.name} · Founder · Pocket Portfolio`,
   description: PERSON_ABBA.description,
   path: '/press/abba-lawal',
 });
+
+async function resolveSurface(): Promise<Surface> {
+  try {
+    const h = await headers();
+    const host = h.get('x-forwarded-host') ?? h.get('host') ?? '';
+    if (isOpenPortfolioHost(host)) return 'open';
+  } catch {
+    // headers() only available in request scope
+  }
+  return 'pocket';
+}
 
 function LdBlock({ data, id }: { data: unknown; id: string }) {
   return (
@@ -99,22 +112,29 @@ function profileLinkMeta(url: string): {
   return { label: 'Pocket Portfolio on CoderLegion', icon: 'coderlegion' };
 }
 
-export default function AbbaLawalPersonPage() {
+export default async function AbbaLawalPersonPage() {
+  const surface = await resolveSurface();
+  const org = SURFACE_ORG[surface];
+  const pageUrl = surface === 'open' ? OPEN_URLS.personAbba : URLS.personAbba;
+  const pressUrl = surface === 'open' ? OPEN_URLS.press : URLS.press;
+  const personId = `${pressUrl}#abba-lawal`;
+  const portraitCanonicalUrl = `${org.url}/press/abba/IMG_9086-original.png`;
+
   const personLd = {
     '@context': 'https://schema.org',
     '@type': 'Person',
-    '@id': PERSON_ID,
-    mainEntityOfPage: PAGE_URL,
-    url: PAGE_URL,
+    '@id': personId,
+    mainEntityOfPage: pageUrl,
+    url: pageUrl,
     name: PERSON_ABBA.name,
     jobTitle: PERSON_ABBA.jobTitle,
     description: PERSON_ABBA.description,
-    image: { '@id': `${PAGE_URL}#portrait` },
+    image: { '@id': `${pageUrl}#portrait` },
     worksFor: {
       '@type': 'Organization',
-      '@id': `${ORG.url}#organization`,
-      name: ORG.name,
-      url: ORG.url,
+      '@id': `${org.url}#organization`,
+      name: org.name,
+      url: org.url,
     },
     alumniOf: PERSON_ABBA.alumniOf,
     knowsAbout: PERSON_ABBA.knowsAbout,
@@ -125,46 +145,56 @@ export default function AbbaLawalPersonPage() {
   const webPageLd = {
     '@context': 'https://schema.org',
     '@type': 'ProfilePage',
-    '@id': `${PAGE_URL}#webpage`,
-    url: PAGE_URL,
-    name: `${PERSON_ABBA.name} · Founder · Pocket Portfolio`,
+    '@id': `${pageUrl}#webpage`,
+    url: pageUrl,
+    name: `${PERSON_ABBA.name} · Founder · ${org.name}`,
     description: PERSON_ABBA.description,
     inLanguage: 'en',
     isPartOf: {
       '@type': 'WebSite',
-      '@id': `${ORG.url}#website`,
-      url: ORG.url,
-      name: ORG.name,
+      '@id': `${org.url}#website`,
+      url: org.url,
+      name: org.name,
     },
-    mainEntity: { '@id': PERSON_ID },
-    primaryImageOfPage: ORG.logo,
-    dateModified: LAST_HUMAN_VERIFIED,
-    lastReviewed: LAST_HUMAN_VERIFIED,
+    mainEntity: { '@id': personId },
+    primaryImageOfPage: org.logo,
+    dateModified: LAST_HUMAN_VERIFIED_DATETIME,
+    lastReviewed: LAST_HUMAN_VERIFIED_DATETIME,
   };
 
   // ImageObject for the founder portrait (deck slide export; committed under public/press/abba).
+  // Google Image metadata: once any rights field exists, GSC recommends the full set.
   const portraitLd = {
     '@context': 'https://schema.org',
     '@type': 'ImageObject',
-    '@id': `${PAGE_URL}#portrait`,
-    contentUrl: PORTRAIT_CANONICAL_URL,
-    url: PORTRAIT_CANONICAL_URL,
+    '@id': `${pageUrl}#portrait`,
+    contentUrl: portraitCanonicalUrl,
+    url: portraitCanonicalUrl,
     encodingFormat: 'image/png',
     width: 1024,
     height: 459,
     caption: PORTRAIT_CAPTION,
     creditText: PORTRAIT_CREDIT,
+    copyrightNotice: PORTRAIT_COPYRIGHT,
+    creator: {
+      '@type': 'Organization',
+      name: PORTRAIT_CREDIT,
+    },
+    /** Web statement of rights — press kit (editorial use; no commercial image SKU). */
+    license: pressUrl,
+    /** How to inquire about reuse — same press surface. */
+    acquireLicensePage: pressUrl,
     representativeOfPage: true,
-    about: { '@id': PERSON_ID },
+    about: { '@id': personId },
   };
 
   const breadcrumbLd = {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: ORG.url },
-      { '@type': 'ListItem', position: 2, name: 'Press Kit', item: URLS.press },
-      { '@type': 'ListItem', position: 3, name: PERSON_ABBA.name, item: PAGE_URL },
+      { '@type': 'ListItem', position: 1, name: 'Home', item: org.url },
+      { '@type': 'ListItem', position: 2, name: 'Press Kit', item: pressUrl },
+      { '@type': 'ListItem', position: 3, name: PERSON_ABBA.name, item: pageUrl },
     ],
   };
 
@@ -283,7 +313,7 @@ export default function AbbaLawalPersonPage() {
             What I work on
           </h2>
           <p style={{ margin: '0 0 12px', fontSize: '15px', lineHeight: 1.65 }}>
-            <strong>Pocket Portfolio</strong> — {POSITIONING.primary}
+            <strong>{org.name}</strong> — {POSITIONING.primary}
           </p>
           <p
             style={{
@@ -394,7 +424,7 @@ export default function AbbaLawalPersonPage() {
           }}
         >
           <p style={{ margin: 0 }}>
-            Canonical Person URI: <code style={{ fontSize: '12px' }}>{PERSON_ID}</code>. This page
+            Canonical Person URI: <code style={{ fontSize: '12px' }}>{personId}</code>. This page
             and{' '}
             <Link href="/press" style={{ color: 'var(--text-secondary)' }}>
               the Press Kit

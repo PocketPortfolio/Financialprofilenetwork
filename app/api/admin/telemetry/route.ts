@@ -84,6 +84,7 @@ export async function GET(request: NextRequest) {
       won: 0,
       lost: 0,
       byChannel: {},
+      byPath: {},
       last7DaysQualified: 0,
       error: e.message,
     };
@@ -98,6 +99,8 @@ export async function GET(request: NextRequest) {
     gaEvents?.find((e) => e.eventName === 'homepage_form_submitted')?.eventCount ?? 0;
   const gaQualified =
     gaEvents?.find((e) => e.eventName === 'qualified_opportunity')?.eventCount ?? 0;
+  const gaArchitectureCta =
+    gaEvents?.find((e) => e.eventName === 'architecture_cta_click')?.eventCount ?? 0;
   const openPillarClicks = gscOpen?.totals?.clicks ?? 0;
 
   const body = {
@@ -116,6 +119,7 @@ export async function GET(request: NextRequest) {
       gaFormStarted,
       gaFormSubmitted,
       gaQualified,
+      gaArchitectureCta,
       scoreboard: {
         targetPillarClicks14d: 20,
         targetTaggedSubmits14d: 5,

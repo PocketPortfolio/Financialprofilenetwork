@@ -24,6 +24,7 @@
     "typecheck": "tsc --noEmit",
     "audit:open-404": "node scripts/audit-open-404.mjs",
     "audit:growth-b2c-pocket": "node scripts/growth-b2c-pocket-audit.mjs",
+    "telemetry:pull": "tsx --env-file=.env.local scripts/tmp-pull-growth-telemetry.ts",
     "audit:npm": "npm audit",
     "sbom": "node scripts/generate-sbom.mjs",
     "export:codeql-baseline": "node scripts/export-codeql-baseline.mjs",

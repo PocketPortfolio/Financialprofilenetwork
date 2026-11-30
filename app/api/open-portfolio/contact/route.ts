@@ -51,6 +51,15 @@ export async function POST(request: NextRequest) {
   const role = typeof b.role === 'string' ? b.role.trim() : '';
   const context = typeof b.context === 'string' ? b.context.trim() : 'general';
   const source = typeof b.source === 'string' ? b.source.trim() : 'open_portfolio_landing';
+  const pathRaw = typeof b.path === 'string' ? b.path.trim() : '';
+  const path =
+    pathRaw && pathRaw.startsWith('/') && pathRaw.length <= 300 ? pathRaw : undefined;
+  const utmSource = typeof b.utmSource === 'string' ? b.utmSource.trim().slice(0, 120) : undefined;
+  const utmMedium = typeof b.utmMedium === 'string' ? b.utmMedium.trim().slice(0, 120) : undefined;
+  const utmCampaign =
+    typeof b.utmCampaign === 'string' ? b.utmCampaign.trim().slice(0, 160) : undefined;
+  const utmContent =
+    typeof b.utmContent === 'string' ? b.utmContent.trim().slice(0, 160) : undefined;
 
   if (!email || !EMAIL_RE.test(email)) {
     return NextResponse.json({ error: 'A valid email is required' }, { status: 400 });
@@ -93,6 +102,11 @@ export async function POST(request: NextRequest) {
         | 'grant',
       source,
       attributionChannel: parseAttributionChannel(b.attributionChannel),
+      path,
+      utmSource,
+      utmMedium,
+      utmCampaign,
+      utmContent,
     };
 
   try {

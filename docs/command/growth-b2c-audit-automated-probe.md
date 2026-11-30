@@ -1,17 +1,17 @@
 # Pocket B2C growth audit — automated probe output
 
-_Generated 2026-06-10T17:45:17.011Z · production GET probes · https://www.pocketportfolio.app_
+_Generated 2026-11-30T12:59:04.562Z · production GET probes · https://www.pocketportfolio.app_
 
-## Phase 1 — Sitemap index (36-stream invariant)
+## Phase 1 — Sitemap index (20-stream de-farm invariant)
 - Index HTTP: **200**
-- Child `<loc>` count: **36**
+- Child `<loc>` count: **20** (expect 20)
 - shard `sitemap-static-v3.xml`: ✓
 - shard `sitemap-imports-v3.xml`: ✓
 - shard `sitemap-tools-v3.xml`: ✓
 - shard `sitemap-blog-v3.xml`: ✓
 - Ticker shards: **16**/16
-- Risk shards: **16**/16
-- **Result:** PASS — 36 child streams
+- Risk shards: **0**/0 (retired · de-farm)
+- **Result:** PASS — 20 child streams (de-farm)
 
 ## Phase 1 — Path-scoped Pocket → Open (redirect sanity)
 - `/architecture`: PASS (308 → https://www.openportfolio.co.uk/architecture)

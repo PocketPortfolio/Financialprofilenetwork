@@ -57,7 +57,7 @@ This document is the **single SSOT** for the approved **Pocket-only** growth aud
 
 **Epic:** `[GROWTH-B2C] Pocket Portfolio market dominance & indexation audit`
 
-### Story 1 — `[GROWTH-B2C-01]` Technical SEO & 36-stream index validation (P0)
+### Story 1 — `[GROWTH-B2C-01]` Technical SEO & 20-stream de-farm index validation (P0)
 
 - Confirm **`https://www.pocketportfolio.app/sitemap.xml`** lists **36** child streams (static, imports, tools, blog, 16× tickers, 16× risks) per `scripts/build-static-sitemaps.ts` / production behaviour.
 - Production crawl: document **4xx/5xx** and **bad redirect chains** on core money URLs.
@@ -80,7 +80,7 @@ This document is the **single SSOT** for the approved **Pocket-only** growth aud
 ## 6. In-repo engineering artefacts (already aligned)
 
 - Dual-surface routing: **`middleware.ts`**, **`next.config.js`**, **`lib/canonical-claims.ts`** (`OPEN_ALIAS_ROUTES`, Pocket→Open path list).
-- Pocket **36-stream** sitemap build; Open dynamic sitemap + Open-category blog URLs (**`lib/blog-sitemap-entries.ts`**).
+- Pocket **20-stream** sitemap build (de-farm: 4 core + 16 ticker shards; risk shards retired); Open dynamic sitemap + Open-category blog URLs (**`lib/blog-sitemap-entries.ts`**).
 - Split **`llms.txt`** manifests (Pocket vs Open) and CI drift guard where configured.
 
 ---

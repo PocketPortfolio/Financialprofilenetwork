@@ -64,11 +64,14 @@ describe('/press -> /press/abba-lawal link graph', () => {
 });
 
 describe('/press/abba-lawal entity wiring', () => {
-  test('Person page derives PAGE_URL from the SSOT (no hardcoded slug)', () => {
-    // Slug duplication is a refactor hazard. PAGE_URL must be sourced from
-    // URLS.personAbba; literal occurrences are tolerated only for the
-    // metadata path and the file-header comment.
-    expect(ABBA_PAGE_SOURCE).toMatch(/const\s+PAGE_URL\s*=\s*URLS\.personAbba\b/);
+  test('Person page derives page URL from the SSOT (no hardcoded slug)', () => {
+    // Slug duplication is a refactor hazard. pageUrl must be sourced from
+    // URLS.personAbba / OPEN_URLS.personAbba; literal occurrences are tolerated
+    // only for the metadata path and the file-header comment.
+    expect(ABBA_PAGE_SOURCE).toMatch(/URLS\.personAbba\b/);
+    expect(ABBA_PAGE_SOURCE).toMatch(/OPEN_URLS\.personAbba\b/);
+    expect(ABBA_PAGE_SOURCE).toMatch(/LAST_HUMAN_VERIFIED_DATETIME\b/);
+    expect(ABBA_PAGE_SOURCE).toMatch(/acquireLicensePage\b/);
     const literalSlug = (ABBA_PAGE_SOURCE.match(/\/press\/abba-lawal/g) ?? []).length;
     expect(literalSlug).toBeLessThanOrEqual(3);
   });

@@ -37,19 +37,22 @@ async function main() {
   push('');
   push(`_Generated ${new Date().toISOString()} · production GET probes · ${BASE}_`);
   push('');
-  push('## Phase 1 — Sitemap index (36-stream invariant)');
+  // De-farm lock (Sep 2026): risk shards retired from index (~15K track-*-risk URLs).
+  // Invariant is 20 streams = 4 core + 16 ticker allowlist shards (not legacy 36).
+  const EXPECTED_STREAMS = 20;
+  push('## Phase 1 — Sitemap index (20-stream de-farm invariant)');
   const indexRes = await fetch(`${BASE}/sitemap.xml`, { headers: UA });
   const indexXml = await indexRes.text();
   const locs = [...indexXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
   push(`- Index HTTP: **${indexRes.status}**`);
-  push(`- Child \`<loc>\` count: **${locs.length}**`);
+  push(`- Child \`<loc>\` count: **${locs.length}** (expect ${EXPECTED_STREAMS})`);
   const needPrefix = [
     'sitemap-static-v3.xml',
     'sitemap-imports-v3.xml',
     'sitemap-tools-v3.xml',
     'sitemap-blog-v3.xml',
   ];
-  let ok = indexRes.status === 200 && locs.length === 36;
+  let ok = indexRes.status === 200 && locs.length === EXPECTED_STREAMS;
   for (const p of needPrefix) {
     const hit = locs.some((l) => l.endsWith(p));
     push(`- shard \`${p}\`: ${hit ? '✓' : '✗ MISSING'}`);
@@ -58,9 +61,15 @@ async function main() {
   const tc = locs.filter((l) => /sitemap-tickers-\d+-v3\.xml$/.test(l)).length;
   const rc = locs.filter((l) => /sitemap-risk-\d+-v3\.xml$/.test(l)).length;
   push(`- Ticker shards: **${tc}**/16`);
-  push(`- Risk shards: **${rc}**/16`);
-  if (tc !== 16 || rc !== 16) ok = false;
-  push(`- **Result:** ${ok ? 'PASS — 36 child streams' : 'FAIL — count mismatch'}`);
+  push(`- Risk shards: **${rc}**/0 (retired · de-farm)`);
+  if (tc !== 16) ok = false;
+  if (rc !== 0) {
+    push('- ⚠ Risk shards present — contradicts de-farm lock in `scripts/build-static-sitemaps.ts`');
+    ok = false;
+  }
+  push(
+    `- **Result:** ${ok ? 'PASS — 20 child streams (de-farm)' : 'FAIL — count mismatch'}`,
+  );
   push('');
 
   push('## Phase 1 — Path-scoped Pocket → Open (redirect sanity)');

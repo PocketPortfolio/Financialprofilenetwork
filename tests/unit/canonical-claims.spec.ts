@@ -18,6 +18,7 @@ import {
   BOARD_OF_INVESTORS,
   DESIGN_CHALLENGE,
   LAST_HUMAN_VERIFIED,
+  LAST_HUMAN_VERIFIED_DATETIME,
   NUMBERS_SNAPSHOT,
   OPEN_ALIAS_ROUTES,
   OPEN_CANONICAL_HOST,
@@ -108,6 +109,12 @@ describe('Sovereign Threshold #3 — resolution rule', () => {
 });
 
 describe('Sovereign Threshold #4 — recency rule (the discipline trigger)', () => {
+  test('LAST_HUMAN_VERIFIED_DATETIME is ISO 8601 DateTime for GSC ProfilePage', () => {
+    expect(LAST_HUMAN_VERIFIED_DATETIME).toBe(`${LAST_HUMAN_VERIFIED}T00:00:00Z`);
+    expect(LAST_HUMAN_VERIFIED_DATETIME).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(Number.isNaN(Date.parse(LAST_HUMAN_VERIFIED_DATETIME))).toBe(false);
+  });
+
   test('LAST_HUMAN_VERIFIED parses to a real date', () => {
     const parsed = new Date(LAST_HUMAN_VERIFIED);
     expect(Number.isNaN(parsed.getTime())).toBe(false);

@@ -12,7 +12,13 @@
  *   tests/canonical-claims.spec.ts will fail in CI.
  */
 
-export const LAST_HUMAN_VERIFIED = '2026-10-28' as const;
+export const LAST_HUMAN_VERIFIED = '2026-11-30' as const;
+/**
+ * Google ProfilePage / rich-result validators require ISO 8601 DateTime
+ * (time + timezone). Date-only `YYYY-MM-DD` triggers GSC
+ * "Invalid datetime value for dateModified".
+ */
+export const LAST_HUMAN_VERIFIED_DATETIME = `${LAST_HUMAN_VERIFIED}T00:00:00Z` as const;
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Positioning
