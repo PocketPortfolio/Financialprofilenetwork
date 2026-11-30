@@ -1858,7 +1858,7 @@
     "date": "2026-11-30",
     "title": "Why We Chose Google Drive: The Technical Rationale",
     "slug": "why-we-chose-google-drive-the-technical-rationale",
-    "status": "pending",
+    "status": "published",
     "pillar": "product",
     "keywords": [
       "sovereign sync",
@@ -1868,7 +1868,8 @@
       "chose"
     ],
     "category": "deep-dive",
-    "scheduledTime": "09:00"
+    "scheduledTime": "09:00",
+    "publishedAt": "2026-11-30T09:00:40.930Z"
   },
   {
     "id": "week-48-post-2",
