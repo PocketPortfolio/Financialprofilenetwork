@@ -1,11 +1,17 @@
 import { Resend } from 'resend';
 import type { SecurityRemediationState } from './types';
 
-const CEO_HITL_TO = process.env.CISO_HITL_EMAIL?.trim() || 'ceo@pocketportfolio.app';
-const FROM =
-  process.env.CISO_HITL_FROM?.trim() ||
-  process.env.MAIL_FROM ||
-  'Open Portfolio CISO HITL <ai@pocketportfolio.app>';
+/** Ops inbox — keep ceo@ clean; HITL lands on ai@ (Operations). Read at send-time so env flips apply on warm lambdas. */
+function hitlTo(): string {
+  return process.env.CISO_HITL_EMAIL?.trim() || 'ai@pocketportfolio.app';
+}
+function hitlFrom(): string {
+  return (
+    process.env.CISO_HITL_FROM?.trim() ||
+    process.env.MAIL_FROM ||
+    'Open Portfolio CISO HITL <ai@pocketportfolio.app>'
+  );
+}
 
 function getResend(): Resend {
   const apiKey = process.env.RESEND_API_KEY;
@@ -49,8 +55,8 @@ export async function sendHitlEmail(opts: {
 
   try {
     const { data, error } = await getResend().emails.send({
-      from: FROM,
-      to: CEO_HITL_TO,
+      from: hitlFrom(),
+      to: hitlTo(),
       subject: hitlEmailSubject(opts.state),
       text,
       html,

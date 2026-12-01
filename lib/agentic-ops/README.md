@@ -19,7 +19,7 @@ Doctrine: `docs/command/ciso-hitl-agentic-ops-harness-cmd1-cmd2-org-verdict-2026
 - `GITHUB_WEBHOOK_SECRET` — GitHub webhook HMAC  
 - `HITL_SIGNING_SECRET` — SHA-bound HITL tokens (**never** `CRON_SECRET`)  
 - `AGENTIC_OPS_GITHUB_TOKEN` — branch create; merge only if `AGENTIC_OPS_ALLOW_AUTO_MERGE=1`  
-- `RESEND_API_KEY` + `CISO_HITL_EMAIL` — CEO packet  
+- `RESEND_API_KEY` + `CISO_HITL_EMAIL` — HITL packet (default `ai@pocketportfolio.app`; keep `ceo@` clean)  
 
 ## Gate
 
