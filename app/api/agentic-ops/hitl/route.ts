@@ -96,23 +96,42 @@ export async function POST(request: Request) {
 
   if (decision === 'APPROVED') {
     const promoted = await promoteAfterHitlApproval(payload.incident_id);
+    const autoMerge = process.env.AGENTIC_OPS_ALLOW_AUTO_MERGE === '1';
     return htmlResponse(
       promoted.ok ? 200 : 409,
       promoted.ok
-        ? `APPROVED · promoted (${promoted.state?.stage}). Trace ${promoted.state?.trace_id}`
-        : `APPROVED recorded but promote blocked: ${promoted.error}`,
+        ? [
+            'APPROVED — HITL nonce consumed.',
+            `Stage: ${promoted.state?.stage}`,
+            autoMerge
+              ? 'Auto-merge ON — production merge attempted.'
+              : 'Auto-merge OFF — promote recorded only (no main merge). Set AGENTIC_OPS_ALLOW_AUTO_MERGE=1 to merge.',
+            `Incident: ${payload.incident_id}`,
+            `Trace: ${promoted.state?.trace_id}`,
+          ].join('\n')
+        : [
+            'APPROVED recorded but promote blocked.',
+            `Error: ${promoted.error}`,
+            `Incident: ${payload.incident_id}`,
+            'Common dry-run cause: patch SHA did not match sec/* branch HEAD (now fixed).',
+          ].join('\n'),
       promoted.state?.stage ?? null
     );
   }
 
   const held = await holdAfterHitlReject(payload.incident_id);
-  return htmlResponse(200, `REJECTED / HELD. Stage=${held?.stage ?? 'HELD'}`, held?.stage ?? 'HELD');
+  return htmlResponse(
+    200,
+    `REJECTED / HELD.\nStage=${held?.stage ?? 'HELD'}\nIncident: ${payload.incident_id}`,
+    held?.stage ?? 'HELD'
+  );
 }
 
 function htmlResponse(status: number, message: string, stage: string | null) {
-  const body = `<!DOCTYPE html><html><body style="font-family:monospace;background:#0b0b0c;color:#e8e6e3;padding:24px">
-  <p>${escapeHtml(message)}</p>
-  ${stage ? `<p>stage=${escapeHtml(stage)}</p>` : ''}
+  const body = `<!DOCTYPE html><html><body style="font-family:ui-monospace,monospace;background:#0b0b0c;color:#e8e6e3;padding:24px">
+  <h1 style="color:#f59e0b;font-size:1rem">CISO HITL result</h1>
+  <pre style="white-space:pre-wrap;line-height:1.45">${escapeHtml(message)}</pre>
+  ${stage ? `<p>stage=<strong>${escapeHtml(stage)}</strong></p>` : ''}
   </body></html>`;
   return new NextResponse(body, {
     status,

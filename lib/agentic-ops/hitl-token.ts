@@ -38,13 +38,26 @@ export function createHitlTokenPair(input: {
   preview_deployment_id: string;
   ttlSec?: number;
 }): { jti: string; approveToken: string; rejectToken: string; exp: number } {
-  const jti = randomUUID();
+  return createHitlTokenPairForJti({
+    ...input,
+    jti: randomUUID(),
+  });
+}
+
+/** Re-issue tokens for an existing incident jti (Platform E2E / dry-run include_tokens). */
+export function createHitlTokenPairForJti(input: {
+  incident_id: string;
+  patch_commit_sha: string;
+  preview_deployment_id: string;
+  jti: string;
+  ttlSec?: number;
+}): { jti: string; approveToken: string; rejectToken: string; exp: number } {
   const exp = Math.floor(Date.now() / 1000) + (input.ttlSec ?? 60 * 60 * 12);
   const base = {
     incident_id: input.incident_id,
     patch_commit_sha: input.patch_commit_sha,
     preview_deployment_id: input.preview_deployment_id,
-    jti,
+    jti: input.jti,
     exp,
   };
   const secret = getHitlSigningSecret();
@@ -55,7 +68,7 @@ export function createHitlTokenPair(input: {
     return `${body}.${sig}`;
   };
   return {
-    jti,
+    jti: input.jti,
     approveToken: sign('approve'),
     rejectToken: sign('reject'),
     exp,

@@ -65,11 +65,16 @@ export async function promoteAfterHitlApproval(
   await appendTrace(state.trace_id, {
     event: 'promoted',
     merge_sha: merge.mergeSha,
-    preview: state.ci_gates.preview_url,
+    merge_mode: merge.detail,
+    preview: state.ci_gates.preview_url || null,
+    auto_merge:
+      process.env.AGENTIC_OPS_ALLOW_AUTO_MERGE === '1' ? 'enabled' : 'off_recorded_only',
   });
 
-  // Optional smoke against production origin
-  await maybeSmokeProduction(state);
+  // Optional smoke against production origin (skip for synthetic drills)
+  if (state.source_event !== 'synthetic_dry_run') {
+    await maybeSmokeProduction(state);
+  }
 
   return { ok: true, state: promoted };
 }

@@ -40,19 +40,27 @@ export async function sendHitlEmail(opts: {
   const to = hitlTo();
   const from = hitlFrom();
 
+  // Plain text: never put raw URLs on adjacent lines Gmail may glue into one broken link.
   const text = [
     ...lines,
     '',
-    `Approve (opens view card — then POST): ${opts.approveUrl}`,
-    `Hold/Reject (opens view card — then POST): ${opts.rejectUrl}`,
-    '',
-    'GET is view-only. Only the POST buttons mutate production.',
+    'GET is view-only. Only the on-page POST button mutates.',
     `Trace: ${opts.state.trace_id}`,
+    '',
+    'Approve card:',
+    opts.approveUrl,
+    '',
+    'Hold / Reject card:',
+    opts.rejectUrl,
   ].join('\n');
 
   const html = `
-    <pre style="font-family:ui-monospace,monospace;font-size:14px;line-height:1.45;white-space:pre-wrap">${escapeHtml(text)}</pre>
-    <p><a href="${escapeAttr(opts.approveUrl)}">Open Approve card</a> · <a href="${escapeAttr(opts.rejectUrl)}">Open Hold card</a></p>
+    <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;line-height:1.45;color:#111">
+      <pre style="white-space:pre-wrap">${escapeHtml(lines.join('\n'))}</pre>
+      <p style="margin:20px 0 8px"><a href="${escapeAttr(opts.approveUrl)}" style="display:inline-block;background:#f59e0b;color:#111;padding:12px 16px;font-weight:700;text-decoration:none">Open Approve card</a></p>
+      <p style="margin:8px 0"><a href="${escapeAttr(opts.rejectUrl)}" style="color:#555">Open Hold / Reject card</a></p>
+      <p style="color:#666;font-size:12px">GET is view-only. Only the on-page POST button consumes the single-use nonce.</p>
+    </div>
   `;
 
   try {
