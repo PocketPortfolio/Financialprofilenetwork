@@ -277,6 +277,8 @@ export async function dispatchHitlIfReady(
   await appendTrace(awaiting.trace_id, {
     event: 'hitl_dispatched',
     ...(send.id ? { email_id: send.id } : {}),
+    ...(send.to ? { email_to: send.to } : {}),
+    ...(send.from ? { email_from: send.from } : {}),
     ...(send.error ? { email_error: send.error } : { email_ok: true }),
   });
 

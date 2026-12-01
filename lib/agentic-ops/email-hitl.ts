@@ -33,10 +33,12 @@ export async function sendHitlEmail(opts: {
   approveUrl: string;
   rejectUrl: string;
   priorityPhone?: boolean;
-}): Promise<{ id?: string; error?: string }> {
+}): Promise<{ id?: string; error?: string; to?: string; from?: string }> {
   const lines = opts.state.brief_lines.length
     ? opts.state.brief_lines
     : ['(brief not yet generated)'];
+  const to = hitlTo();
+  const from = hitlFrom();
 
   const text = [
     ...lines,
@@ -55,8 +57,8 @@ export async function sendHitlEmail(opts: {
 
   try {
     const { data, error } = await getResend().emails.send({
-      from: hitlFrom(),
-      to: hitlTo(),
+      from,
+      to,
       subject: hitlEmailSubject(opts.state),
       text,
       html,
@@ -71,10 +73,10 @@ export async function sendHitlEmail(opts: {
         { name: 'severity', value: opts.state.severity },
       ],
     });
-    if (error) return { error: error.message };
-    return { id: data?.id };
+    if (error) return { error: error.message, to, from };
+    return { id: data?.id, to, from };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : 'send_failed' };
+    return { error: e instanceof Error ? e.message : 'send_failed', to, from };
   }
 }
 
