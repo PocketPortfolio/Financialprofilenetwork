@@ -21,50 +21,57 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const body = (await request.json().catch(() => ({}))) as {
-    package?: string;
-    skip_preview_simulate?: boolean;
-  };
+  try {
+    const body = (await request.json().catch(() => ({}))) as {
+      package?: string;
+      skip_preview_simulate?: boolean;
+    };
 
-  const incident_id = `GHSA-dry-run-${randomUUID().slice(0, 8)}`;
-  const { state, duplicate } = await ingestAndStartPipeline({
-    incident_id,
-    source_event: 'synthetic_dry_run',
-    severity: 'moderate',
-    package: body.package || 'example-prod-runtime-lib',
-    advisory_url: 'https://github.com/advisories/GHSA-dry-run',
-    github_delivery_id: `dry-run-${incident_id}`,
-  });
-
-  let afterPreview = state;
-  if (!body.skip_preview_simulate && state.patch_branch) {
-    // Simulate Eng patch commit + successful Vercel Preview (Wave D)
-    const fakeSha = randomUUID().replace(/-/g, '').slice(0, 40);
-    await transitionStage(state.incident_id, ['ENG_PATCH', 'INGESTED', 'CISO_TRIAGE'], {
-      stage: 'ENG_PATCH',
-      patch_attempts: 1,
-      patch_commit_sha: fakeSha,
+    const incident_id = `GHSA-dry-run-${randomUUID().slice(0, 8)}`;
+    const { state, duplicate } = await ingestAndStartPipeline({
+      incident_id,
+      source_event: 'synthetic_dry_run',
+      severity: 'moderate',
+      package: body.package || 'example-prod-runtime-lib',
+      advisory_url: 'https://github.com/advisories/GHSA-dry-run',
+      github_delivery_id: `dry-run-${incident_id}`,
     });
 
-    const woken = await onPreviewDeploymentStatus({
-      branch: state.patch_branch,
-      sha: fakeSha,
-      deploymentId: `dry-preview-${incident_id}`,
-      url: `https://sec-dry-run.vercel.app`,
-      state: 'success',
-      changedPaths: ['package.json', 'package-lock.json'],
+    let afterPreview = state;
+    if (!body.skip_preview_simulate && state.patch_branch) {
+      // Simulate Eng patch commit + successful Vercel Preview (Wave D)
+      const fakeSha = randomUUID().replace(/-/g, '').slice(0, 40);
+      await transitionStage(state.incident_id, ['ENG_PATCH', 'INGESTED', 'CISO_TRIAGE'], {
+        stage: 'ENG_PATCH',
+        patch_attempts: 1,
+        patch_commit_sha: fakeSha,
+      });
+
+      const woken = await onPreviewDeploymentStatus({
+        branch: state.patch_branch,
+        sha: fakeSha,
+        deploymentId: `dry-preview-${incident_id}`,
+        url: `https://sec-dry-run.vercel.app`,
+        state: 'success',
+        changedPaths: ['package.json', 'package-lock.json'],
+      });
+      afterPreview = woken ?? (await getIncident(incident_id)) ?? state;
+    }
+
+    return NextResponse.json({
+      ok: true,
+      duplicate,
+      incident_id,
+      stage: afterPreview.stage,
+      hitl_status: afterPreview.hitl_status,
+      brief_lines: afterPreview.brief_lines,
+      patch_branch: afterPreview.patch_branch,
+      note: 'Open HITL links from email if RESEND_API_KEY + HITL_SIGNING_SECRET configured; GET is view-only.',
     });
-    afterPreview = woken ?? (await getIncident(incident_id)) ?? state;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'dry_run_failed';
+    const stack = e instanceof Error ? e.stack?.split('\n').slice(0, 6) : undefined;
+    console.error('[agentic-ops/dry-run]', message, stack);
+    return NextResponse.json({ ok: false, error: message, stack }, { status: 500 });
   }
-
-  return NextResponse.json({
-    ok: true,
-    duplicate,
-    incident_id,
-    stage: afterPreview.stage,
-    hitl_status: afterPreview.hitl_status,
-    brief_lines: afterPreview.brief_lines,
-    patch_branch: afterPreview.patch_branch,
-    note: 'Open HITL links from email if RESEND_API_KEY + HITL_SIGNING_SECRET configured; GET is view-only.',
-  });
 }
