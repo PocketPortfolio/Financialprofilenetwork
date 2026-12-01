@@ -1,5 +1,12 @@
+import { execFile } from 'child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { promisify } from 'util';
 import type { SecurityRemediationState } from './types';
 import { appendTrace } from './state-ledger';
+
+const execFileAsync = promisify(execFile);
 
 function githubConfig(): { token: string; owner: string; repo: string } | null {
   const token = process.env.AGENTIC_OPS_GITHUB_TOKEN?.trim() || process.env.GITHUB_TOKEN?.trim();
@@ -26,14 +33,297 @@ async function gh(
   });
 }
 
+function mapApiSeverity(raw: unknown): 'moderate' | 'high' | 'critical' | null {
+  const s = String(raw ?? '').toLowerCase();
+  if (s === 'critical') return 'critical';
+  if (s === 'high') return 'high';
+  // GitHub Dependabot API uses "medium"; webhook/UI often say "moderate"
+  if (s === 'moderate' || s === 'medium') return 'moderate';
+  return null;
+}
+
+async function getMainSha(
+  cfg: { token: string; owner: string; repo: string }
+): Promise<{ ok: true; sha: string } | { ok: false; detail: string }> {
+  const refRes = await gh(`/repos/${cfg.owner}/${cfg.repo}/git/ref/heads/main`, {
+    token: cfg.token,
+  });
+  if (!refRes.ok) return { ok: false, detail: `main_ref_${refRes.status}` };
+  const refJson = (await refRes.json()) as { object?: { sha?: string } };
+  const sha = refJson.object?.sha;
+  if (!sha) return { ok: false, detail: 'no_main_sha' };
+  return { ok: true, sha };
+}
+
+async function ensureBranchFromMain(
+  cfg: { token: string; owner: string; repo: string },
+  branch: string,
+  opts?: { resetToMain?: boolean }
+): Promise<{ ok: boolean; baseSha?: string; detail: string }> {
+  const main = await getMainSha(cfg);
+  if (!main.ok) return main;
+  const sha = main.sha;
+
+  const create = await gh(`/repos/${cfg.owner}/${cfg.repo}/git/refs`, {
+    token: cfg.token,
+    method: 'POST',
+    body: JSON.stringify({
+      ref: `refs/heads/${branch}`,
+      sha,
+    }),
+  });
+
+  // 422 = already exists — fine
+  if (!create.ok && create.status !== 422) {
+    return { ok: false, detail: `create_branch_${create.status}` };
+  }
+
+  if (opts?.resetToMain || create.status === 422) {
+    if (opts?.resetToMain) {
+      const reset = await gh(`/repos/${cfg.owner}/${cfg.repo}/git/refs/heads/${branch}`, {
+        token: cfg.token,
+        method: 'PATCH',
+        body: JSON.stringify({ sha, force: true }),
+      });
+      if (!reset.ok) return { ok: false, detail: `reset_branch_${reset.status}` };
+      return { ok: true, baseSha: sha, detail: 'branch_reset_to_main' };
+    }
+  }
+
+  const head = await getBranchHeadSha(branch);
+  return { ok: true, baseSha: head || sha, detail: 'branch_ready' };
+}
+
+async function resolveFirstPatchedVersion(
+  cfg: { token: string; owner: string; repo: string },
+  incidentId: string,
+  packageName?: string
+): Promise<string | null> {
+  const res = await gh(
+    `/repos/${cfg.owner}/${cfg.repo}/dependabot/alerts?state=open&per_page=50`,
+    { token: cfg.token }
+  );
+  if (!res.ok) return null;
+  const data = (await res.json()) as Array<Record<string, unknown>>;
+  for (const alert of data) {
+    const adv = (alert.security_advisory ?? {}) as Record<string, unknown>;
+    const ghsa = String(adv.ghsa_id ?? '');
+    if (ghsa !== incidentId) continue;
+    const dep = (alert.dependency ?? {}) as Record<string, unknown>;
+    const pkg = (dep.package ?? {}) as Record<string, unknown>;
+    if (packageName && pkg.name && String(pkg.name) !== packageName) continue;
+    const vuln = (alert.security_vulnerability ?? {}) as Record<string, unknown>;
+    const first = (vuln.first_patched_version ?? {}) as Record<string, unknown>;
+    if (first.identifier) return String(first.identifier);
+  }
+  return null;
+}
+
+async function fetchFileContent(
+  cfg: { token: string; owner: string; repo: string },
+  path: string,
+  ref: string
+): Promise<{ content: string; sha: string } | null> {
+  const res = await gh(
+    `/repos/${cfg.owner}/${cfg.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref)}`,
+    { token: cfg.token }
+  );
+  if (!res.ok) return null;
+  const json = (await res.json()) as { content?: string; encoding?: string; sha?: string };
+  if (!json.content || !json.sha) return null;
+  const content =
+    json.encoding === 'base64'
+      ? Buffer.from(json.content.replace(/\n/g, ''), 'base64').toString('utf8')
+      : json.content;
+  return { content, sha: json.sha };
+}
+
+type PkgJson = {
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  overrides?: Record<string, unknown>;
+};
+
+function bumpManifest(
+  pkgJson: PkgJson,
+  packageName: string,
+  version: string
+): { changed: boolean; next: PkgJson } {
+  const next: PkgJson = {
+    ...pkgJson,
+    dependencies: { ...(pkgJson.dependencies || {}) },
+    devDependencies: { ...(pkgJson.devDependencies || {}) },
+    overrides: { ...(pkgJson.overrides || {}) },
+  };
+  let changed = false;
+
+  if (next.dependencies?.[packageName] && next.dependencies[packageName] !== version) {
+    next.dependencies[packageName] = version;
+    changed = true;
+  }
+  if (next.devDependencies?.[packageName] && next.devDependencies[packageName] !== version) {
+    next.devDependencies[packageName] = version;
+    changed = true;
+  }
+
+  // Transitive: pin via overrides (allowlisted path)
+  const prevOverride = next.overrides?.[packageName];
+  if (prevOverride !== version) {
+    next.overrides = { ...next.overrides, [packageName]: version };
+    changed = true;
+  }
+
+  return { changed, next };
+}
+
+async function commitFilesToBranch(opts: {
+  cfg: { token: string; owner: string; repo: string };
+  branch: string;
+  message: string;
+  files: Array<{ path: string; content: string }>;
+}): Promise<{ ok: boolean; sha?: string; detail: string }> {
+  const { cfg, branch, message, files } = opts;
+  const headSha = await getBranchHeadSha(branch);
+  if (!headSha) return { ok: false, detail: 'missing_branch_head' };
+
+  const commitRes = await gh(`/repos/${cfg.owner}/${cfg.repo}/git/commits/${headSha}`, {
+    token: cfg.token,
+  });
+  if (!commitRes.ok) return { ok: false, detail: `commit_get_${commitRes.status}` };
+  const commitJson = (await commitRes.json()) as { tree?: { sha?: string } };
+  const baseTree = commitJson.tree?.sha;
+  if (!baseTree) return { ok: false, detail: 'no_base_tree' };
+
+  const treeItems: Array<{ path: string; mode: string; type: string; sha: string }> = [];
+  for (const file of files) {
+    const blobRes = await gh(`/repos/${cfg.owner}/${cfg.repo}/git/blobs`, {
+      token: cfg.token,
+      method: 'POST',
+      body: JSON.stringify({ content: file.content, encoding: 'utf-8' }),
+    });
+    if (!blobRes.ok) return { ok: false, detail: `blob_${file.path}_${blobRes.status}` };
+    const blob = (await blobRes.json()) as { sha?: string };
+    if (!blob.sha) return { ok: false, detail: `blob_sha_${file.path}` };
+    treeItems.push({ path: file.path, mode: '100644', type: 'blob', sha: blob.sha });
+  }
+
+  const treeRes = await gh(`/repos/${cfg.owner}/${cfg.repo}/git/trees`, {
+    token: cfg.token,
+    method: 'POST',
+    body: JSON.stringify({ base_tree: baseTree, tree: treeItems }),
+  });
+  if (!treeRes.ok) return { ok: false, detail: `tree_${treeRes.status}` };
+  const treeJson = (await treeRes.json()) as { sha?: string };
+  if (!treeJson.sha) return { ok: false, detail: 'no_tree_sha' };
+
+  const newCommitRes = await gh(`/repos/${cfg.owner}/${cfg.repo}/git/commits`, {
+    token: cfg.token,
+    method: 'POST',
+    body: JSON.stringify({
+      message,
+      tree: treeJson.sha,
+      parents: [headSha],
+    }),
+  });
+  if (!newCommitRes.ok) return { ok: false, detail: `commit_create_${newCommitRes.status}` };
+  const newCommit = (await newCommitRes.json()) as { sha?: string };
+  if (!newCommit.sha) return { ok: false, detail: 'no_commit_sha' };
+
+  const refUpdate = await gh(`/repos/${cfg.owner}/${cfg.repo}/git/refs/heads/${branch}`, {
+    token: cfg.token,
+    method: 'PATCH',
+    body: JSON.stringify({ sha: newCommit.sha, force: false }),
+  });
+  if (!refUpdate.ok) return { ok: false, detail: `ref_update_${refUpdate.status}` };
+
+  return { ok: true, sha: newCommit.sha, detail: 'committed' };
+}
+
+async function commitDependencyBump(opts: {
+  cfg: { token: string; owner: string; repo: string };
+  state: SecurityRemediationState;
+  packageName: string;
+  targetVersion: string;
+  head: string;
+}): Promise<{ ok: boolean; detail: string; commitSha?: string }> {
+  const { cfg, state, packageName, targetVersion, head } = opts;
+  if (!state.patch_branch) return { ok: false, detail: 'missing_branch' };
+
+  const pkgFile = await fetchFileContent(cfg, 'package.json', head);
+  const lockFile = await fetchFileContent(cfg, 'package-lock.json', head);
+  if (!pkgFile || !lockFile) {
+    return { ok: false, detail: 'missing_manifest_or_lock' };
+  }
+
+  let pkgJson: PkgJson;
+  try {
+    pkgJson = JSON.parse(pkgFile.content) as PkgJson;
+  } catch {
+    return { ok: false, detail: 'package_json_parse_error' };
+  }
+
+  const bumped = bumpManifest(pkgJson, packageName, targetVersion);
+  if (!bumped.changed) {
+    // Already pinned on this tip — treat as success if override/dep matches
+    const current =
+      bumped.next.dependencies?.[packageName] ||
+      bumped.next.devDependencies?.[packageName] ||
+      bumped.next.overrides?.[packageName];
+    if (current === targetVersion || current === `>=${targetVersion}`) {
+      return { ok: true, detail: 'already_pinned', commitSha: head };
+    }
+    return { ok: false, detail: 'manifest_unchanged' };
+  }
+
+  const work = await mkdtemp(join(tmpdir(), 'agentic-ops-patch-'));
+  try {
+    await writeFile(join(work, 'package.json'), `${JSON.stringify(bumped.next, null, 2)}\n`, 'utf8');
+    await writeFile(join(work, 'package-lock.json'), lockFile.content, 'utf8');
+    // npm needs a minimal workspace root; ignore scripts for safety on serverless.
+    // Windows: execFile(npm.cmd) → EINVAL unless shell:true.
+    await execFileAsync(
+      process.platform === 'win32' ? 'npm.cmd' : 'npm',
+      ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'],
+      {
+        cwd: work,
+        timeout: 90_000,
+        maxBuffer: 8 * 1024 * 1024,
+        shell: process.platform === 'win32',
+        env: { ...process.env, npm_config_ignore_scripts: 'true' },
+      }
+    );
+
+    const nextPkg = await readFile(join(work, 'package.json'), 'utf8');
+    const nextLock = await readFile(join(work, 'package-lock.json'), 'utf8');
+
+    if (nextPkg === pkgFile.content && nextLock === lockFile.content) {
+      return { ok: false, detail: 'npm_produced_no_diff' };
+    }
+
+    const committed = await commitFilesToBranch({
+      cfg,
+      branch: state.patch_branch,
+      message: `sec(${packageName}): bump to ${targetVersion} for ${state.incident_id}`,
+      files: [
+        { path: 'package.json', content: nextPkg },
+        { path: 'package-lock.json', content: nextLock },
+      ],
+    });
+
+    if (!committed.ok) return { ok: false, detail: committed.detail };
+    return { ok: true, detail: 'committed', commitSha: committed.sha };
+  } finally {
+    await rm(work, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
 /**
- * Best-effort: ensure sec/<id> branch exists from main.
- * CISO agent must NOT receive merge/deploy tokens — this uses a narrowly scoped PAT
- * (contents:write on branches only) when configured.
+ * Ensure sec/<id> exists and commit a minimal dependency bump (manifest + lockfile).
+ * Empty branches never trigger Vercel previews — this closes that gap.
  */
 export async function maybeOpenSecurityBranch(
   state: SecurityRemediationState
-): Promise<{ ok: boolean; detail: string }> {
+): Promise<{ ok: boolean; detail: string; commitSha?: string }> {
   const cfg = githubConfig();
   if (!cfg || !state.patch_branch) {
     await appendTrace(state.trace_id, {
@@ -44,45 +334,140 @@ export async function maybeOpenSecurityBranch(
   }
 
   try {
-    const refRes = await gh(`/repos/${cfg.owner}/${cfg.repo}/git/ref/heads/main`, {
-      token: cfg.token,
-    });
-    if (!refRes.ok) {
-      const detail = `main_ref_${refRes.status}`;
-      await appendTrace(state.trace_id, { event: 'eng_patch_failed', detail });
-      return { ok: false, detail };
+    const packageName = state.package?.trim();
+    if (!packageName) {
+      await appendTrace(state.trace_id, {
+        event: 'eng_patch_skipped',
+        reason: 'missing_package',
+      });
+      return { ok: false, detail: 'missing_package' };
     }
-    const refJson = (await refRes.json()) as { object?: { sha?: string } };
-    const sha = refJson.object?.sha;
-    if (!sha) return { ok: false, detail: 'no_main_sha' };
 
-    const create = await gh(`/repos/${cfg.owner}/${cfg.repo}/git/refs`, {
-      token: cfg.token,
-      method: 'POST',
-      body: JSON.stringify({
-        ref: `refs/heads/${state.patch_branch}`,
-        sha,
-      }),
-    });
+    const targetVersion = await resolveFirstPatchedVersion(cfg, state.incident_id, packageName);
+    if (!targetVersion) {
+      await appendTrace(state.trace_id, {
+        event: 'eng_patch_failed',
+        detail: 'no_first_patched_version',
+      });
+      return { ok: false, detail: 'no_first_patched_version' };
+    }
 
-    // 422 = already exists — fine
-    if (!create.ok && create.status !== 422) {
-      const detail = `create_branch_${create.status}`;
-      await appendTrace(state.trace_id, { event: 'eng_patch_failed', detail });
-      return { ok: false, detail };
+    // Diverged/behind main → reset + replay (lockfile conflicts otherwise on Approve)
+    let resetToMain = false;
+    const compare = await gh(
+      `/repos/${cfg.owner}/${cfg.repo}/compare/main...${state.patch_branch}`,
+      { token: cfg.token }
+    );
+    if (compare.ok) {
+      const cmp = (await compare.json()) as {
+        ahead_by?: number;
+        behind_by?: number;
+        status?: string;
+      };
+      if ((cmp.behind_by ?? 0) > 0 || cmp.status === 'diverged') {
+        resetToMain = true;
+      } else if ((cmp.ahead_by ?? 0) > 0 && (cmp.behind_by ?? 0) === 0) {
+        const sha = await getBranchHeadSha(state.patch_branch);
+        await appendTrace(state.trace_id, {
+          event: 'eng_patch_already_ahead',
+          ahead_by: cmp.ahead_by,
+          sha,
+        });
+        return { ok: true, detail: 'already_ahead', commitSha: sha ?? undefined };
+      }
+    }
+
+    const ensured = await ensureBranchFromMain(cfg, state.patch_branch, { resetToMain });
+    if (!ensured.ok) {
+      await appendTrace(state.trace_id, { event: 'eng_patch_failed', detail: ensured.detail });
+      return { ok: false, detail: ensured.detail };
     }
 
     await appendTrace(state.trace_id, {
       event: 'eng_patch_branch_ready',
       branch: state.patch_branch,
-      base_sha: sha,
+      base_sha: ensured.baseSha,
+      reset_to_main: resetToMain,
     });
-    return { ok: true, detail: 'branch_ready' };
+
+    const head = ensured.baseSha || (await getBranchHeadSha(state.patch_branch));
+    if (!head) return { ok: false, detail: 'no_head' };
+
+    const committed = await commitDependencyBump({
+      cfg,
+      state,
+      packageName,
+      targetVersion,
+      head,
+    });
+
+    if (!committed.ok) {
+      await appendTrace(state.trace_id, {
+        event: 'eng_patch_failed',
+        detail: committed.detail,
+      });
+      return committed;
+    }
+
+    await appendTrace(state.trace_id, {
+      event: 'eng_patch_committed',
+      branch: state.patch_branch,
+      sha: committed.commitSha,
+      package: packageName,
+      version: targetVersion,
+    });
+    return committed;
   } catch (e) {
     const detail = e instanceof Error ? e.message : 'exception';
     await appendTrace(state.trace_id, { event: 'eng_patch_failed', detail });
     return { ok: false, detail };
   }
+}
+
+/**
+ * Force-replay the single-package bump onto current main (merge-conflict recovery).
+ */
+export async function replaySecurityPatchOntoMain(
+  state: SecurityRemediationState
+): Promise<{ ok: boolean; detail: string; commitSha?: string }> {
+  const cfg = githubConfig();
+  if (!cfg || !state.patch_branch) {
+    return { ok: false, detail: 'missing_token_or_branch' };
+  }
+  const packageName = state.package?.trim();
+  if (!packageName) return { ok: false, detail: 'missing_package' };
+
+  const targetVersion =
+    (await resolveFirstPatchedVersion(cfg, state.incident_id, packageName)) ||
+    // Fall back: read override from existing branch tip if alert already closed
+    null;
+  if (!targetVersion) return { ok: false, detail: 'no_first_patched_version' };
+
+  const ensured = await ensureBranchFromMain(cfg, state.patch_branch, { resetToMain: true });
+  if (!ensured.ok || !ensured.baseSha) {
+    await appendTrace(state.trace_id, {
+      event: 'eng_patch_replay_failed',
+      detail: ensured.detail,
+    });
+    return { ok: false, detail: ensured.detail };
+  }
+
+  const committed = await commitDependencyBump({
+    cfg,
+    state,
+    packageName,
+    targetVersion,
+    head: ensured.baseSha,
+  });
+
+  await appendTrace(state.trace_id, {
+    event: committed.ok ? 'eng_patch_replayed_onto_main' : 'eng_patch_replay_failed',
+    detail: committed.detail,
+    sha: committed.commitSha,
+    package: packageName,
+    version: targetVersion,
+  });
+  return committed;
 }
 
 /** Poll open Dependabot alerts (backup cron). Returns normalized moderate+ items. */
@@ -98,7 +483,7 @@ export async function pollOpenDependabotAlerts(): Promise<
   if (!cfg) return [];
 
   const res = await gh(
-    `/repos/${cfg.owner}/${cfg.repo}/dependabot/alerts?state=open&per_page=20`,
+    `/repos/${cfg.owner}/${cfg.repo}/dependabot/alerts?state=open&per_page=50`,
     { token: cfg.token }
   );
   if (!res.ok) return [];
@@ -112,13 +497,13 @@ export async function pollOpenDependabotAlerts(): Promise<
 
   for (const alert of data) {
     const adv = (alert.security_advisory ?? {}) as Record<string, unknown>;
-    const sev = String(adv.severity ?? '').toLowerCase();
-    if (!['moderate', 'high', 'critical'].includes(sev)) continue;
+    const severity = mapApiSeverity(adv.severity);
+    if (!severity) continue;
     const dep = (alert.dependency ?? {}) as Record<string, unknown>;
     const pkg = (dep.package ?? {}) as Record<string, unknown>;
     out.push({
       incident_id: String(adv.ghsa_id ?? `dependabot-${alert.number}`),
-      severity: sev as 'moderate' | 'high' | 'critical',
+      severity,
       package: pkg.name ? String(pkg.name) : undefined,
       advisory_url: alert.html_url ? String(alert.html_url) : undefined,
     });
@@ -135,4 +520,107 @@ export async function getBranchHeadSha(branch: string): Promise<string | null> {
   if (!res.ok) return null;
   const json = (await res.json()) as { object?: { sha?: string } };
   return json.object?.sha ?? null;
+}
+
+/** Re-run Eng patch for incidents stuck before a real commit exists. */
+export async function redriveEngPatch(
+  state: SecurityRemediationState
+): Promise<{ ok: boolean; detail: string; commitSha?: string }> {
+  return maybeOpenSecurityBranch(state);
+}
+
+export function getGithubRepoConfig(): { token: string; owner: string; repo: string } | null {
+  return githubConfig();
+}
+
+/** Changed paths for main...branch (CISO diff allowlist input). */
+export async function getBranchChangedPaths(branch: string): Promise<string[]> {
+  const cfg = githubConfig();
+  if (!cfg) return [];
+  const res = await gh(`/repos/${cfg.owner}/${cfg.repo}/compare/main...${branch}`, {
+    token: cfg.token,
+  });
+  if (!res.ok) return [];
+  const json = (await res.json()) as { files?: Array<{ filename?: string }> };
+  return (json.files || []).map((f) => String(f.filename || '')).filter(Boolean);
+}
+
+/**
+ * Ensure a draft PR exists for the sec/* branch so Vercel Git can build a Preview.
+ */
+export async function ensureSecurityPullRequest(
+  state: SecurityRemediationState
+): Promise<{ ok: boolean; detail: string; prNumber?: number; prUrl?: string }> {
+  const cfg = githubConfig();
+  if (!cfg || !state.patch_branch) {
+    return { ok: false, detail: 'missing_token_or_branch' };
+  }
+
+  const list = await gh(
+    `/repos/${cfg.owner}/${cfg.repo}/pulls?state=open&head=${cfg.owner}:${state.patch_branch}&base=main&per_page=5`,
+    { token: cfg.token }
+  );
+  if (list.ok) {
+    const existing = (await list.json()) as Array<{ number?: number; html_url?: string }>;
+    if (existing[0]?.number) {
+      await appendTrace(state.trace_id, {
+        event: 'security_pr_exists',
+        pr: existing[0].number,
+        url: existing[0].html_url,
+      });
+      return {
+        ok: true,
+        detail: 'pr_exists',
+        prNumber: existing[0].number,
+        prUrl: existing[0].html_url,
+      };
+    }
+  }
+
+  const title = `sec(${state.package || 'deps'}): ${state.incident_id} — CISO harness draft`;
+  const body = [
+    `## Agentic Ops · security remediation`,
+    ``,
+    `- Incident: \`${state.incident_id}\``,
+    `- Package: \`${state.package || 'n/a'}\``,
+    `- Severity: \`${state.severity}\``,
+    `- Branch: \`${state.patch_branch}\``,
+    ``,
+    `Draft PR for **Vercel Preview + verify:security-gate evidence** before CEO HITL.`,
+    `Do not merge manually — HITL Approve owns ship.`,
+  ].join('\n');
+
+  const create = await gh(`/repos/${cfg.owner}/${cfg.repo}/pulls`, {
+    token: cfg.token,
+    method: 'POST',
+    body: JSON.stringify({
+      title,
+      head: state.patch_branch,
+      base: 'main',
+      body,
+      draft: true,
+    }),
+  });
+
+  if (!create.ok) {
+    const text = await create.text().catch(() => '');
+    await appendTrace(state.trace_id, {
+      event: 'security_pr_failed',
+      detail: `${create.status}:${text.slice(0, 160)}`,
+    });
+    return { ok: false, detail: `pr_create_${create.status}` };
+  }
+
+  const pr = (await create.json()) as { number?: number; html_url?: string };
+  await appendTrace(state.trace_id, {
+    event: 'security_pr_opened',
+    pr: pr.number,
+    url: pr.html_url,
+  });
+  return {
+    ok: true,
+    detail: 'pr_created',
+    prNumber: pr.number,
+    prUrl: pr.html_url,
+  };
 }

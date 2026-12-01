@@ -134,7 +134,7 @@ export function buildBriefLines(
     `1. Severity & ID: ${state.severity.toUpperCase()} · ${state.incident_id}${state.package ? ` · ${state.package}` : ''}`,
     `2. Reachability: ${state.runtime_reachability}`,
     `3. CISO verdict: ${state.ciso_triage_verdict}${state.patch_commit_sha ? ` · sha ${state.patch_commit_sha.slice(0, 7)}` : ''}`,
-    `4. Tech gates: tests=${state.ci_gates.unit_and_importer_tests} · scan=${state.ci_gates.security_scan} · preview=${state.ci_gates.preview_url ? 'ready' : 'pending'}`,
+    `4. Tech gates: tests=${state.ci_gates.unit_and_importer_tests} · scan=${state.ci_gates.security_scan} · preview=${state.ci_gates.preview_url ? 'ready' : 'pending'} · evidence=${state.ci_gates.gate_evidence || 'none'}`,
     `5. Business ops: freeze=${state.business_ops_gates.change_freeze_active ? 'YES' : 'no'} · ship-surface=${state.business_ops_gates.ship_surface_clean ? 'clean' : 'DIRTY'} · window=${state.business_ops_gates.recommended_window}`,
     `6. Action: Approve or Hold via signed POST (GET is view-only).`,
   ];

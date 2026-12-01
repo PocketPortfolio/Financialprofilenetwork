@@ -60,6 +60,7 @@ export async function POST(request: Request) {
         url: `https://sec-dry-run.vercel.app`,
         state: 'success',
         changedPaths: ['package.json', 'package-lock.json'],
+        evidence: 'dry_run',
       });
       afterPreview = woken ?? (await getIncident(incident_id)) ?? state;
     }

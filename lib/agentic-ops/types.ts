@@ -45,12 +45,20 @@ export type HitlStatus =
 
 export type CiGateStatus = 'PENDING' | 'PASS' | 'FAIL' | 'SKIPPED';
 
+export type GateEvidence =
+  | 'vercel_preview'
+  | 'verify_security_gate'
+  | 'dry_run'
+  | null;
+
 export interface CiGates {
   unit_and_importer_tests: CiGateStatus;
   security_scan: CiGateStatus;
   preview_url: string | null;
   preview_deployment_id: string | null;
   rollback_sha: string | null;
+  /** How tech gates were proven — synthetic eng-commit stamps are forbidden. */
+  gate_evidence?: GateEvidence;
 }
 
 export interface BusinessOpsGates {
@@ -123,6 +131,7 @@ export function createInitialState(partial: {
       preview_url: null,
       preview_deployment_id: null,
       rollback_sha: null,
+      gate_evidence: null,
     },
     business_ops_gates: {
       change_freeze_active: false,

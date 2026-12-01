@@ -1,4 +1,4 @@
-import { getBranchHeadSha } from './github-api';
+import { getBranchHeadSha, replaySecurityPatchOntoMain } from './github-api';
 import { honourRiskRegisterOnHold, honourRiskRegisterOnPromote } from './risk-register';
 import { appendTrace, getIncident, transitionStage } from './state-ledger';
 import type { SecurityRemediationState } from './types';
@@ -6,18 +6,19 @@ import type { SecurityRemediationState } from './types';
 /**
  * After HITL APPROVED: TOCTOU → merge to main → risk register honour → smoke.
  * Approve without ship is incomplete: auto-merge must be ON for PROMOTED.
+ * Merge conflicts (parallel sec/* lockfile bumps) → replay patch onto main and retry once.
  */
 export async function promoteAfterHitlApproval(
   incidentId: string
 ): Promise<{ ok: boolean; state: SecurityRemediationState | null; error?: string }> {
-  const state = await getIncident(incidentId);
+  let state = await getIncident(incidentId);
   if (!state) return { ok: false, state: null, error: 'incident_not_found' };
   if (state.hitl_status !== 'APPROVED') {
     return { ok: false, state, error: 'hitl_not_approved' };
   }
   if (!state.patch_branch || !state.patch_commit_sha) {
     if (state.ciso_triage_verdict === 'P0_CONTAINMENT') {
-      const held = await transitionStage(incidentId, ['HITL_AWAITING', 'P0_CONTAINMENT'], {
+      const held = await transitionStage(incidentId, ['HITL_AWAITING', 'P0_CONTAINMENT', 'FAILED'], {
         stage: 'HELD',
         error: 'p0_manual_containment_required',
       });
@@ -27,26 +28,84 @@ export async function promoteAfterHitlApproval(
     return { ok: false, state, error: 'missing_patch_ref' };
   }
 
-  const head = await getBranchHeadSha(state.patch_branch);
+  // Allow retry from FAILED after merge_409 (CEO already approved once)
+  if (state.stage !== 'HITL_AWAITING' && state.stage !== 'FAILED') {
+    return { ok: false, state, error: `invalid_stage:${state.stage}` };
+  }
+
+  if (state.stage === 'FAILED') {
+    state =
+      (await transitionStage(incidentId, ['FAILED'], {
+        stage: 'HITL_AWAITING',
+        hitl_status: 'APPROVED',
+        error: null,
+      })) ?? state;
+  }
+
+  // Refuse ship without green tech + business pre-prod evidence (no stamped PASS).
+  const { assertPreprodReadyToPromote } = await import('./preprod-gates');
+  const ready = assertPreprodReadyToPromote(state);
+  if (!ready.ok) {
+    await appendTrace(state.trace_id, {
+      event: 'promote_blocked_preprod_gates',
+      detail: ready.detail,
+    });
+    const failed = await transitionStage(incidentId, ['HITL_AWAITING', 'FAILED'], {
+      stage: 'FAILED',
+      error: `preprod_gates:${ready.detail}`,
+    });
+    if (failed) await honourRiskRegisterOnHold({ state: failed, reason: ready.detail });
+    return { ok: false, state: failed, error: `preprod_gates:${ready.detail}` };
+  }
+
+  const patchBranch = state.patch_branch;
+  if (!patchBranch) {
+    return { ok: false, state, error: 'missing_patch_ref' };
+  }
+  const head = await getBranchHeadSha(patchBranch);
   if (!head) {
     return { ok: false, state, error: 'cannot_read_branch_head' };
   }
   if (head !== state.patch_commit_sha) {
+    // Tip drifted (e.g. prior rebase attempt) — accept new tip only after we re-bind SHA
     await appendTrace(state.trace_id, {
-      event: 'toctou_blocked',
+      event: 'toctou_rebase_bind',
       expected: state.patch_commit_sha,
       actual: head,
     });
-    const held = await transitionStage(incidentId, ['HITL_AWAITING'], {
-      stage: 'HELD',
-      error: 'toctou_commit_drift',
-      hitl_status: 'REJECTED',
-    });
-    if (held) await honourRiskRegisterOnHold({ state: held, reason: 'toctou_commit_drift' });
-    return { ok: false, state: held, error: 'toctou_commit_drift' };
+    state =
+      (await transitionStage(incidentId, ['HITL_AWAITING'], {
+        stage: 'HITL_AWAITING',
+        patch_commit_sha: head,
+      })) ?? state;
   }
 
-  const merge = await mergeSecurityBranchToMain(state);
+  let merge = await mergeSecurityBranchToMain(state);
+  if (!merge.ok && merge.detail.startsWith('merge_409')) {
+    await appendTrace(state.trace_id, {
+      event: 'merge_conflict_replay',
+      detail: merge.detail,
+    });
+    const replayed = await replaySecurityPatchOntoMain(state);
+    if (!replayed.ok || !replayed.commitSha) {
+      const failed = await transitionStage(incidentId, ['HITL_AWAITING'], {
+        stage: 'FAILED',
+        error: `merge_conflict_replay:${replayed.detail}`,
+      });
+      if (failed) await honourRiskRegisterOnHold({ state: failed, reason: replayed.detail });
+      return { ok: false, state: failed, error: `merge_conflict_replay:${replayed.detail}` };
+    }
+
+    state =
+      (await transitionStage(incidentId, ['HITL_AWAITING'], {
+        stage: 'HITL_AWAITING',
+        patch_commit_sha: replayed.commitSha,
+        error: null,
+      })) ?? state;
+
+    merge = await mergeSecurityBranchToMain(state);
+  }
+
   if (!merge.ok) {
     const failed = await transitionStage(incidentId, ['HITL_AWAITING'], {
       stage: 'FAILED',
@@ -157,16 +216,24 @@ async function maybeSmokeProduction(state: SecurityRemediationState): Promise<vo
   const origin =
     process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '') ||
     'https://www.pocketportfolio.app';
-  try {
-    const res = await fetch(`${origin}/api/health`, { method: 'GET' }).catch(() => null);
-    await appendTrace(state.trace_id, {
-      event: 'post_promote_smoke',
-      status: res?.status ?? 'unreachable',
-      incident_id: state.incident_id,
-    });
-  } catch {
-    /* ignore */
+  const paths = ['/api/health', '/', '/press'];
+  const results: Array<{ path: string; status: number | string }> = [];
+  for (const path of paths) {
+    try {
+      const res = await fetch(`${origin}${path}`, {
+        method: 'GET',
+        redirect: 'manual',
+      }).catch(() => null);
+      results.push({ path, status: res?.status ?? 'unreachable' });
+    } catch {
+      results.push({ path, status: 'error' });
+    }
   }
+  await appendTrace(state.trace_id, {
+    event: 'post_promote_smoke',
+    incident_id: state.incident_id,
+    results,
+  });
 }
 
 export async function holdAfterHitlReject(

@@ -58,7 +58,7 @@ export async function runTriageStage(
   if (!current || current.stage !== 'INGESTED') return current;
 
   const triage = runCisoTriage(current);
-  const next = await transitionStage(incidentId, ['INGESTED'], {
+  let next = await transitionStage(incidentId, ['INGESTED'], {
     ...triage,
     stage: (triage.stage as SecurityRemediationState['stage']) || 'CISO_TRIAGE',
   });
@@ -78,22 +78,207 @@ export async function runTriageStage(
   }
 
   if (next.stage === 'ENG_PATCH') {
-    // Patch loop is async: Eng / Git Data API / Vercel Preview.
-    // Record intent; deployment_status webhook advances verify.
+    // Patch loop: commit real lockfile bump; NEVER stamp tech gates PASS here.
+    // Preview / verify:security-gate evidence is required before HITL (H2).
     await appendTrace(next.trace_id, {
       event: 'eng_patch_requested',
       branch: next.patch_branch,
       attempts: next.patch_attempts,
     });
-    // Attempt automated minimal note (branch create is best-effort if token present)
-    const { maybeOpenSecurityBranch } = await import('./github-api');
-    await maybeOpenSecurityBranch(next);
+    const { maybeOpenSecurityBranch, ensureSecurityPullRequest } = await import(
+      './github-api'
+    );
+    const patch = await maybeOpenSecurityBranch(next);
+    if (patch.commitSha) {
+      next =
+        (await transitionStage(next.incident_id, ['ENG_PATCH'], {
+          stage: 'ENG_PATCH',
+          patch_commit_sha: patch.commitSha,
+          patch_attempts: (next.patch_attempts || 0) + 1,
+          error: null,
+          ci_gates: {
+            ...next.ci_gates,
+            unit_and_importer_tests: 'PENDING',
+            security_scan: 'PENDING',
+            gate_evidence: null,
+          },
+        })) ?? next;
+
+      await ensureSecurityPullRequest(next);
+      // Request/poll preview + optional inline gate (cron completes if still BUILDING)
+      next = (await advanceEngPatchWithPreprodEvidence(next)) ?? next;
+    } else if (!patch.ok) {
+      next =
+        (await transitionStage(next.incident_id, ['ENG_PATCH'], {
+          stage: 'ENG_PATCH',
+          patch_attempts: (next.patch_attempts || 0) + 1,
+          error: `eng_patch:${patch.detail}`,
+        })) ?? next;
+    }
   }
 
   return next;
 }
 
-/** Called when Vercel Preview for sec/* reports success/failure. */
+/**
+ * Collect real pre-prod evidence for an ENG_PATCH incident:
+ * Vercel Preview READY and/or verify:security-gate against the patch SHA.
+ * Does not page HITL on synthetic stamps.
+ */
+export async function advanceEngPatchWithPreprodEvidence(
+  state: SecurityRemediationState
+): Promise<SecurityRemediationState | null> {
+  if (state.stage !== 'ENG_PATCH' || !state.patch_branch || !state.patch_commit_sha) {
+    return state;
+  }
+
+  const {
+    ensureSecurityPullRequest,
+    getBranchChangedPaths,
+    getGithubRepoConfig,
+  } = await import('./github-api');
+  const { pollVercelPreviewForBranch, requestVercelPreviewDeployment } = await import(
+    './vercel-preview'
+  );
+  const { runVerifySecurityGateAtSha } = await import('./preprod-gates');
+
+  await ensureSecurityPullRequest(state);
+
+  let preview = await pollVercelPreviewForBranch({
+    branch: state.patch_branch,
+    sha: state.patch_commit_sha,
+  });
+
+  if (preview.status === 'NOT_FOUND' || preview.status === 'NO_TOKEN') {
+    const requested = await requestVercelPreviewDeployment({
+      branch: state.patch_branch,
+      sha: state.patch_commit_sha,
+    });
+    await appendTrace(state.trace_id, {
+      event: 'preview_request',
+      detail: requested.detail,
+      deploymentId: requested.deploymentId,
+    });
+    if (requested.status === 'BUILDING' || requested.status === 'QUEUED') {
+      preview = requested;
+    } else if (requested.status !== 'NO_TOKEN') {
+      preview = requested;
+    }
+  }
+
+  if (preview.status === 'READY' && preview.deploymentId && preview.url) {
+    const changedPaths = await getBranchChangedPaths(state.patch_branch);
+    return onPreviewDeploymentStatus({
+      branch: state.patch_branch,
+      sha: state.patch_commit_sha,
+      deploymentId: preview.deploymentId,
+      url: preview.url,
+      state: 'success',
+      changedPaths: changedPaths.length
+        ? changedPaths
+        : ['package.json', 'package-lock.json'],
+      evidence: 'vercel_preview',
+    });
+  }
+
+  if (preview.status === 'ERROR') {
+    const attempts = (state.patch_attempts || 0) + 1;
+    await appendTrace(state.trace_id, {
+      event: 'preview_failed',
+      detail: preview.detail,
+      attempts,
+    });
+    if (attempts >= 2) {
+      return transitionStage(state.incident_id, ['ENG_PATCH'], {
+        stage: 'FAILED',
+        patch_attempts: attempts,
+        error: `preview_failed:${preview.detail}`,
+        ci_gates: {
+          ...state.ci_gates,
+          unit_and_importer_tests: 'FAIL',
+          security_scan: 'FAIL',
+          preview_url: preview.url || null,
+          preview_deployment_id: preview.deploymentId || null,
+          gate_evidence: null,
+        },
+      });
+    }
+    return transitionStage(state.incident_id, ['ENG_PATCH'], {
+      stage: 'ENG_PATCH',
+      patch_attempts: attempts,
+      error: `preview_building_or_failed:${preview.detail}`,
+    });
+  }
+
+  // Fallback: run verify:security-gate against the patch SHA (cron / long workers).
+  // Skip on short webhook invocations unless explicitly enabled.
+  const inlineGate =
+    process.env.AGENTIC_OPS_INLINE_GATE === '1' ||
+    process.env.AGENTIC_OPS_INLINE_GATE === 'true' ||
+    !process.env.VERCEL;
+
+  if (inlineGate) {
+    const cfg = getGithubRepoConfig();
+    if (cfg) {
+      await appendTrace(state.trace_id, { event: 'security_gate_started', sha: state.patch_commit_sha });
+      const gate = await runVerifySecurityGateAtSha({
+        owner: cfg.owner,
+        repo: cfg.repo,
+        token: cfg.token,
+        sha: state.patch_commit_sha,
+        timeoutMs: 240_000,
+      });
+      await appendTrace(state.trace_id, {
+        event: gate.ok ? 'security_gate_pass' : 'security_gate_fail',
+        detail: gate.detail,
+      });
+      if (gate.ok) {
+        const changedPaths = await getBranchChangedPaths(state.patch_branch);
+        return onPreviewDeploymentStatus({
+          branch: state.patch_branch,
+          sha: state.patch_commit_sha,
+          deploymentId: `gate-${state.patch_commit_sha.slice(0, 12)}`,
+          url: `${appOrigin()}/api/health`,
+          state: 'success',
+          changedPaths: changedPaths.length
+            ? changedPaths
+            : ['package.json', 'package-lock.json'],
+          evidence: 'verify_security_gate',
+        });
+      }
+      return transitionStage(state.incident_id, ['ENG_PATCH'], {
+        stage: 'ENG_PATCH',
+        error: `security_gate:${gate.detail}`,
+        ci_gates: {
+          ...state.ci_gates,
+          unit_and_importer_tests: 'FAIL',
+          security_scan: 'FAIL',
+          gate_evidence: null,
+        },
+      });
+    }
+  }
+
+  await appendTrace(state.trace_id, {
+    event: 'preprod_waiting_evidence',
+    preview_status: preview.status,
+    detail: preview.detail,
+  });
+  return transitionStage(state.incident_id, ['ENG_PATCH'], {
+    stage: 'ENG_PATCH',
+    error: `awaiting_preprod_evidence:${preview.status}`,
+    ci_gates: {
+      ...state.ci_gates,
+      preview_url: preview.url || state.ci_gates.preview_url,
+      preview_deployment_id: preview.deploymentId || state.ci_gates.preview_deployment_id,
+      unit_and_importer_tests: 'PENDING',
+      security_scan: 'PENDING',
+      gate_evidence: null,
+    },
+  });
+}
+
+/** Called when Vercel Preview for sec/* reports success/failure (or trusted gate evidence). */
 export async function onPreviewDeploymentStatus(input: {
   branch: string;
   sha: string;
@@ -101,9 +286,16 @@ export async function onPreviewDeploymentStatus(input: {
   url: string;
   state: 'success' | 'error' | 'failure';
   changedPaths?: string[];
+  /** Required for success path — synthetic eng-commit stamps are rejected. */
+  evidence?: 'vercel_preview' | 'verify_security_gate' | 'dry_run';
 }): Promise<SecurityRemediationState | null> {
   const branch = input.branch.replace(/^refs\/heads\//, '');
   if (!branch.startsWith('sec/')) return null;
+
+  // Success without explicit evidence is forbidden (closes stamp-PASS gap).
+  if (input.state === 'success' && !input.evidence) {
+    return null;
+  }
 
   // Find incident by patch_branch — query via get + scan limited (Firestore equality)
   const { getFirestore } = await import('firebase-admin/firestore');
@@ -156,6 +348,15 @@ export async function onPreviewDeploymentStatus(input: {
   const freeze = isChangeFreezeActive();
   const freezeBlocks = freezeBlocksSeverity(incident.severity, freeze);
 
+  const evidence = input.evidence || (input.deploymentId.startsWith('dry-preview-') ? 'dry_run' : null);
+  if (!evidence) {
+    await appendTrace(incident.trace_id, {
+      event: 'preview_success_rejected_no_evidence',
+      deploymentId: input.deploymentId,
+    });
+    return incident;
+  }
+
   let next = await transitionStage(incident.incident_id, ['ENG_PATCH', 'CISO_VERIFY', 'OPS_PREPROD'], {
     stage: 'CISO_VERIFY',
     patch_commit_sha: input.sha,
@@ -167,6 +368,7 @@ export async function onPreviewDeploymentStatus(input: {
       preview_url: input.url,
       preview_deployment_id: input.deploymentId,
       rollback_sha: incident.ci_gates.rollback_sha,
+      gate_evidence: evidence,
     },
     error: allow.ok ? null : `diff_scope_violations:${allow.violations.join(',')}`,
   });
@@ -198,6 +400,7 @@ export async function onPreviewDeploymentStatus(input: {
         security_scan: 'PASS',
         preview_url: input.url,
         preview_deployment_id: input.deploymentId,
+        gate_evidence: evidence,
       },
       business_ops_gates: {
         change_freeze_active: freeze.active,
@@ -238,6 +441,19 @@ export async function dispatchHitlIfReady(
   // P0 may page without a patch SHA; all other paths require one
   if (!state.patch_commit_sha && !p0) {
     return state;
+  }
+
+  // Non-P0: refuse HITL email until tech + business pre-prod gates are green
+  if (!p0 && !opts?.force) {
+    const { assertPreprodReadyToPageHitl } = await import('./preprod-gates');
+    const ready = assertPreprodReadyToPageHitl(state);
+    if (!ready.ok) {
+      await appendTrace(state.trace_id, {
+        event: 'hitl_blocked_preprod_gates',
+        detail: ready.detail,
+      });
+      return state;
+    }
   }
 
   const tokens = createHitlTokenPair({

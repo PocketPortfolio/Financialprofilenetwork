@@ -42,6 +42,20 @@ describe('normalizeGitHubSecurityPayload', () => {
     expect(n.package).toBe('next');
   });
 
+  it('maps GitHub API medium severity to moderate', () => {
+    const n = normalizeGitHubSecurityPayload('dependabot_alert', {
+      action: 'created',
+      alert: {
+        number: 2,
+        html_url: 'https://example.com/2',
+        security_advisory: { ghsa_id: 'GHSA-medium-test-0001', severity: 'medium' },
+        dependency: { package: { name: 'minimatch' } },
+      },
+    });
+    expect(n.should_process).toBe(true);
+    expect(n.severity).toBe('moderate');
+  });
+
   it('forces secret scanning to critical process', () => {
     const n = normalizeGitHubSecurityPayload('secret_scanning_alert', {
       action: 'created',
@@ -98,5 +112,59 @@ describe('CISO reachability + diff allowlist', () => {
 describe('business-ops-calendar', () => {
   it('loads calendar without throw', () => {
     expect(() => isChangeFreezeActive(new Date('2026-12-02T08:30:00Z'))).not.toThrow();
+  });
+});
+
+describe('preprod gates', () => {
+  it('rejects synthetic eng-commit tech evidence', async () => {
+    const { assertTechGatesGreen, assertPreprodReadyToPromote } = await import(
+      '@/lib/agentic-ops/preprod-gates'
+    );
+    const state = {
+      source_event: 'dependabot_alert' as const,
+      severity: 'high' as const,
+      diff_scope_valid: true,
+      ci_gates: {
+        unit_and_importer_tests: 'PASS' as const,
+        security_scan: 'PASS' as const,
+        preview_url: 'https://example.com',
+        preview_deployment_id: 'eng-commit-abcdef',
+        rollback_sha: null,
+        gate_evidence: 'vercel_preview' as const,
+      },
+      business_ops_gates: {
+        change_freeze_active: false,
+        ship_surface_clean: true,
+        recommended_window: 'IMMEDIATE' as const,
+      },
+    };
+    expect(assertTechGatesGreen(state as never).ok).toBe(false);
+    expect(assertPreprodReadyToPromote(state as never).ok).toBe(false);
+  });
+
+  it('allows dry_run evidence for HITL page but not promote', async () => {
+    const { assertTechGatesGreen, assertPreprodReadyToPromote } = await import(
+      '@/lib/agentic-ops/preprod-gates'
+    );
+    const state = {
+      source_event: 'synthetic_dry_run' as const,
+      severity: 'moderate' as const,
+      diff_scope_valid: true,
+      ci_gates: {
+        unit_and_importer_tests: 'PASS' as const,
+        security_scan: 'PASS' as const,
+        preview_url: 'https://sec-dry-run.vercel.app',
+        preview_deployment_id: 'dry-preview-x',
+        rollback_sha: null,
+        gate_evidence: 'dry_run' as const,
+      },
+      business_ops_gates: {
+        change_freeze_active: false,
+        ship_surface_clean: true,
+        recommended_window: 'IMMEDIATE' as const,
+      },
+    };
+    expect(assertTechGatesGreen(state as never, { allowDryRun: true }).ok).toBe(true);
+    expect(assertPreprodReadyToPromote(state as never).ok).toBe(false);
   });
 });

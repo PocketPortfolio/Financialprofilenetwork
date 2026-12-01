@@ -61,6 +61,7 @@ export async function POST(request: Request) {
     deploymentId,
     url: url || `https://${branch}--preview.vercel.app`,
     state: state as 'success' | 'error' | 'failure',
+    evidence: state === 'success' ? 'vercel_preview' : undefined,
   });
 
   return NextResponse.json(

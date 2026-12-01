@@ -169,6 +169,18 @@ export async function listDigestQueued(
   return snap.docs.map((d) => d.data() as SecurityRemediationState);
 }
 
+export async function listIncidentsByStage(
+  stage: PipelineStage,
+  limit = 20
+): Promise<SecurityRemediationState[]> {
+  const snap = await getDb()
+    .collection(SECURITY_REMEDIATION_COLLECTION)
+    .where('stage', '==', stage)
+    .limit(limit)
+    .get();
+  return snap.docs.map((d) => d.data() as SecurityRemediationState);
+}
+
 export async function appendTrace(
   traceId: string,
   event: Record<string, unknown>
