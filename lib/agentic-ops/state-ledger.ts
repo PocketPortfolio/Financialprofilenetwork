@@ -173,12 +173,17 @@ export async function appendTrace(
   traceId: string,
   event: Record<string, unknown>
 ): Promise<void> {
+  // Firestore rejects `undefined` in arrayUnion payloads
+  const cleaned: Record<string, unknown> = { at: new Date().toISOString() };
+  for (const [k, v] of Object.entries(event)) {
+    if (v !== undefined) cleaned[k] = v;
+  }
   await getDb()
     .collection(SECURITY_TRACE_COLLECTION)
     .doc(traceId)
     .set(
       {
-        events: FieldValue.arrayUnion({ ...event, at: new Date().toISOString() }),
+        events: FieldValue.arrayUnion(cleaned),
         updated_at: Timestamp.now(),
       },
       { merge: true }
