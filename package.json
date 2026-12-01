@@ -302,7 +302,7 @@
     "fflate": ">=0.8.3",
     "dompurify": ">=3.4.17",
     "vite": ">=8.3.3",
-    "follow-redirects": ">=1.16.1",
+    "follow-redirects": "1.16.2",
     "@vitest/mocker": "4.1.12",
     "source-map-js": ">=1.2.2"
   },
