@@ -96,24 +96,23 @@ export async function POST(request: Request) {
 
   if (decision === 'APPROVED') {
     const promoted = await promoteAfterHitlApproval(payload.incident_id);
-    const autoMerge = process.env.AGENTIC_OPS_ALLOW_AUTO_MERGE === '1';
     return htmlResponse(
       promoted.ok ? 200 : 409,
       promoted.ok
         ? [
             'APPROVED — HITL nonce consumed.',
             `Stage: ${promoted.state?.stage}`,
-            autoMerge
-              ? 'Auto-merge ON — production merge attempted.'
-              : 'Auto-merge OFF — promote recorded only (no main merge). Set AGENTIC_OPS_ALLOW_AUTO_MERGE=1 to merge.',
+            'Ship path: sec/* merged to main (or already current).',
+            'Risk register: ACCEPTED_AND_SHIPPED.',
+            'Agentic Ops tech + business gates were green before this page.',
             `Incident: ${payload.incident_id}`,
             `Trace: ${promoted.state?.trace_id}`,
           ].join('\n')
         : [
-            'APPROVED recorded but promote blocked.',
+            'APPROVED but ship/risk-register honour blocked.',
             `Error: ${promoted.error}`,
             `Incident: ${payload.incident_id}`,
-            'Common dry-run cause: patch SHA did not match sec/* branch HEAD (now fixed).',
+            'Harness is incomplete unless merge + risk register succeed after Approve.',
           ].join('\n'),
       promoted.state?.stage ?? null
     );

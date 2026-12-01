@@ -1,10 +1,11 @@
 import { getBranchHeadSha } from './github-api';
+import { honourRiskRegisterOnHold, honourRiskRegisterOnPromote } from './risk-register';
 import { appendTrace, getIncident, transitionStage } from './state-ledger';
 import type { SecurityRemediationState } from './types';
 
 /**
- * After HITL APPROVED: verify sec/<id> HEAD still matches patch_commit_sha (H3 TOCTOU),
- * then best-effort merge/promote. Never called from GET.
+ * After HITL APPROVED: TOCTOU → merge to main → risk register honour → smoke.
+ * Approve without ship is incomplete: auto-merge must be ON for PROMOTED.
  */
 export async function promoteAfterHitlApproval(
   incidentId: string
@@ -20,6 +21,7 @@ export async function promoteAfterHitlApproval(
         stage: 'HELD',
         error: 'p0_manual_containment_required',
       });
+      if (held) await honourRiskRegisterOnHold({ state: held, reason: 'p0_manual_containment' });
       return { ok: false, state: held, error: 'p0_manual_containment_required' };
     }
     return { ok: false, state, error: 'missing_patch_ref' };
@@ -40,15 +42,17 @@ export async function promoteAfterHitlApproval(
       error: 'toctou_commit_drift',
       hitl_status: 'REJECTED',
     });
+    if (held) await honourRiskRegisterOnHold({ state: held, reason: 'toctou_commit_drift' });
     return { ok: false, state: held, error: 'toctou_commit_drift' };
   }
 
-  const merge = await maybeMergeSecurityBranch(state);
+  const merge = await mergeSecurityBranchToMain(state);
   if (!merge.ok) {
     const failed = await transitionStage(incidentId, ['HITL_AWAITING'], {
       stage: 'FAILED',
       error: merge.detail,
     });
+    if (failed) await honourRiskRegisterOnHold({ state: failed, reason: merge.detail });
     return { ok: false, state: failed, error: merge.detail };
   }
 
@@ -67,19 +71,28 @@ export async function promoteAfterHitlApproval(
     merge_sha: merge.mergeSha,
     merge_mode: merge.detail,
     preview: state.ci_gates.preview_url || null,
-    auto_merge:
-      process.env.AGENTIC_OPS_ALLOW_AUTO_MERGE === '1' ? 'enabled' : 'off_recorded_only',
+    auto_merge: 'enabled',
   });
 
-  // Optional smoke against production origin (skip for synthetic drills)
-  if (state.source_event !== 'synthetic_dry_run') {
-    await maybeSmokeProduction(state);
+  if (promoted && merge.mergeSha) {
+    await honourRiskRegisterOnPromote({
+      state: promoted,
+      mergeSha: merge.mergeSha,
+      mergeMode: merge.detail,
+    });
+    await appendTrace(state.trace_id, {
+      event: 'risk_register_honoured',
+      disposition: 'ACCEPTED_AND_SHIPPED',
+      merge_sha: merge.mergeSha,
+    });
   }
+
+  await maybeSmokeProduction(state);
 
   return { ok: true, state: promoted };
 }
 
-async function maybeMergeSecurityBranch(
+async function mergeSecurityBranchToMain(
   state: SecurityRemediationState
 ): Promise<{ ok: boolean; detail: string; mergeSha?: string }> {
   const token =
@@ -92,17 +105,13 @@ async function maybeMergeSecurityBranch(
     return { ok: false, detail: 'merge_token_missing' };
   }
 
-  // Prefer creating a PR merge only when AGENTIC_OPS_ALLOW_AUTO_MERGE=1
+  // Incomplete harness if Approve cannot ship
   if (process.env.AGENTIC_OPS_ALLOW_AUTO_MERGE !== '1') {
     await appendTrace(state.trace_id, {
-      event: 'promote_recorded_without_auto_merge',
-      note: 'Set AGENTIC_OPS_ALLOW_AUTO_MERGE=1 to enable GitHub merge from harness',
+      event: 'promote_blocked_auto_merge_off',
+      note: 'CEO HITL Approve requires ship. Set AGENTIC_OPS_ALLOW_AUTO_MERGE=1.',
     });
-    return {
-      ok: true,
-      detail: 'recorded_without_auto_merge',
-      mergeSha: state.patch_commit_sha ?? undefined,
-    };
+    return { ok: false, detail: 'auto_merge_disabled' };
   }
 
   try {
@@ -117,16 +126,26 @@ async function maybeMergeSecurityBranch(
       body: JSON.stringify({
         base: 'main',
         head: state.patch_branch,
-        commit_message: `sec(hitl): ${state.incident_id} approved by CEO HITL`,
+        commit_message: `sec(hitl): ${state.incident_id} — CISO cleared · Agentic Ops gates green · HITL approved`,
       }),
     });
-    if (!res.ok && res.status !== 201 && res.status !== 204) {
-      return { ok: false, detail: `merge_${res.status}` };
+
+    // 201 created merge commit; 204 already up to date (dry-run branch == main)
+    if (res.status === 204) {
+      return {
+        ok: true,
+        detail: 'already_on_main',
+        mergeSha: state.patch_commit_sha ?? undefined,
+      };
+    }
+    if (!res.ok && res.status !== 201) {
+      const body = await res.text().catch(() => '');
+      return { ok: false, detail: `merge_${res.status}:${body.slice(0, 180)}` };
     }
     const json = (await res.json().catch(() => ({}))) as { sha?: string };
     return {
       ok: true,
-      detail: 'merged',
+      detail: 'merged_to_main',
       mergeSha: json.sha || state.patch_commit_sha || undefined,
     };
   } catch (e) {
@@ -143,6 +162,7 @@ async function maybeSmokeProduction(state: SecurityRemediationState): Promise<vo
     await appendTrace(state.trace_id, {
       event: 'post_promote_smoke',
       status: res?.status ?? 'unreachable',
+      incident_id: state.incident_id,
     });
   } catch {
     /* ignore */
@@ -152,9 +172,11 @@ async function maybeSmokeProduction(state: SecurityRemediationState): Promise<vo
 export async function holdAfterHitlReject(
   incidentId: string
 ): Promise<SecurityRemediationState | null> {
-  return transitionStage(incidentId, ['HITL_AWAITING'], {
+  const held = await transitionStage(incidentId, ['HITL_AWAITING'], {
     stage: 'HELD',
     hitl_status: 'REJECTED',
     error: 'ceo_hitl_reject',
   });
+  if (held) await honourRiskRegisterOnHold({ state: held, reason: 'ceo_hitl_reject' });
+  return held;
 }
