@@ -1,11 +1,7 @@
 name: CodeQL
 
+# Quarantined push-to-main: Actions billing lock. CodeQL restore = separate capital call.
 on:
-  push:
-    branches:
-      - main
-      - develop
-      - infra/codeql-hardening
   pull_request:
     branches:
       - main

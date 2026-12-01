@@ -1,10 +1,11 @@
 name: CI/CD Pipeline
 
+# Quarantined: Actions billing lock — push-to-main was painting red X with 0-step failures.
+# Production deploy is Vercel Git integration. Re-enable push triggers after billing unlock.
 on:
-  push:
-    branches: [ main, develop ]
   pull_request:
     branches: [ main, develop ]
+  workflow_dispatch:
 
 # Concurrency control - prevent queue buildup from multiple commits
 concurrency:

@@ -2,11 +2,11 @@ name: Secret scan (Gitleaks)
 # FIX: Only run on PRs to reduce simultaneous push-triggered workflows
 # This prevents queue buildup when push triggers CI/CD + Deploy + Gitleaks simultaneously
 # Gitleaks is most valuable on PRs anyway (catching secrets before merge)
+# Quarantined push-to-main: Actions billing lock (instant fail, empty steps).
 on:
   pull_request:
     branches: [ main, develop ]
-  push:
-    branches: [ main ]
+  workflow_dispatch:
 
 # Concurrency control - prevent queue buildup from multiple commits
 concurrency:

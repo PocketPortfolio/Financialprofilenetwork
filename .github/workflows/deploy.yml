@@ -2,9 +2,8 @@ name: Deploy to Vercel
 # Workflow for automated Vercel deployments
 # Last updated: 2026-02-02 - Added concurrency control to prevent queue buildup
 
+# Quarantined push-to-main: duplicate of Vercel Git deploy + Actions billing lock noise.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 # Automatic deployment on all pushes to main
