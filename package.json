@@ -305,7 +305,8 @@
     "follow-redirects": "1.16.2",
     "@vitest/mocker": "4.1.12",
     "source-map-js": ">=1.2.2",
-    "next": "15.5.29"
+    "next": "15.5.29",
+    "cross-spawn": "7.1.0"
   },
   "engines": {
     "node": ">=20.0.0",
