@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "windows": [
+    {
+      "id": "wed-harness-paradox-slot",
+      "label": "Wed LinkedIn harness / midweek authority slot",
+      "weekday_utc": [3],
+      "start_hhmm_utc": "08:00",
+      "end_hhmm_utc": "10:00",
+      "blocks_critical": false
+    },
+    {
+      "id": "fri-oi-premiere-slot",
+      "label": "Friday OI premiere window",
+      "weekday_utc": [5],
+      "start_hhmm_utc": "07:30",
+      "end_hhmm_utc": "09:30",
+      "blocks_critical": false
+    }
+  ]
+}

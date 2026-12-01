@@ -41,6 +41,7 @@ temp_api_key.txt
 *.key
 .vercel
 .env*.local
+*agentic-ops-secrets.local.json
 tmp-*
 tmp-*.json
 tmp-*.mjs

@@ -3,8 +3,9 @@ name: Autonomous Revenue Engine - Health Check
 # Health check to ensure the revenue engine is running
 # Runs every 4 hours to verify scheduled jobs are executing
 on:
-  schedule:
-    - cron: '0 */4 * * *'  # Every 4 hours
+  # QUARANTINED 2026-12-01 with Autonomous Revenue Engine (CISO HITL Wave D)
+  # schedule:
+  #   - cron: '0 */4 * * *'
   workflow_dispatch:
 
 # Concurrency control - prevent queue buildup
