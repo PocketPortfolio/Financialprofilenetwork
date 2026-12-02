@@ -79,12 +79,29 @@ export async function runTriageStage(
 
   if (next.stage === 'ENG_PATCH') {
     // Patch loop: commit real lockfile bump; NEVER stamp tech gates PASS here.
-    // Preview / verify:security-gate evidence is required before HITL (H2).
+    // HARD RULE: never run npm Eng patch inside the GitHub webhook request path on Vercel.
+    // Serverless $HOME is unwritable; floods caused 500s and silent ENG_PATCH stalls.
+    // Cron (/api/cron/agentic-ops-backup-poll) owns Eng patch + pre-prod evidence.
+    const deferPatch =
+      process.env.VERCEL === '1' &&
+      process.env.AGENTIC_OPS_ALLOW_SERVERLESS_NPM !== '1' &&
+      process.env.AGENTIC_OPS_FORCE_INLINE_PATCH !== '1';
+
     await appendTrace(next.trace_id, {
-      event: 'eng_patch_requested',
+      event: deferPatch ? 'eng_patch_deferred_to_cron' : 'eng_patch_requested',
       branch: next.patch_branch,
       attempts: next.patch_attempts,
     });
+
+    if (deferPatch) {
+      next =
+        (await transitionStage(next.incident_id, ['ENG_PATCH'], {
+          stage: 'ENG_PATCH',
+          error: 'awaiting_cron_eng_patch',
+        })) ?? next;
+      return next;
+    }
+
     const { maybeOpenSecurityBranch, ensureSecurityPullRequest } = await import(
       './github-api'
     );
@@ -105,7 +122,6 @@ export async function runTriageStage(
         })) ?? next;
 
       await ensureSecurityPullRequest(next);
-      // Request/poll preview + optional inline gate (cron completes if still BUILDING)
       next = (await advanceEngPatchWithPreprodEvidence(next)) ?? next;
     } else if (!patch.ok) {
       next =

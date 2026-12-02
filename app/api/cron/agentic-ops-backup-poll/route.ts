@@ -20,7 +20,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  // Prefer inline gate on cron when Preview API token is absent
+  // Cron is the Eng-patch + gate worker (webhook must not npm on Vercel).
+  process.env.AGENTIC_OPS_FORCE_INLINE_PATCH = '1';
   if (!process.env.AGENTIC_OPS_INLINE_GATE) {
     process.env.AGENTIC_OPS_INLINE_GATE = '1';
   }
@@ -48,22 +49,40 @@ export async function GET(request: Request) {
     });
   }
 
-  const stuck = await listIncidentsByStage('ENG_PATCH', 20);
+  // Prefer one incident per package per cron tick (avoid 18× tar parallel lockfile fights)
+  const stuckAll = await listIncidentsByStage('ENG_PATCH', 50);
+  const stuck: typeof stuckAll = [];
+  const seenPkg = new Set<string>();
+  for (const incident of stuckAll) {
+    const pkg = (incident.package || incident.incident_id).toLowerCase();
+    if (seenPkg.has(pkg)) continue;
+    seenPkg.add(pkg);
+    stuck.push(incident);
+  }
+
   const redrives: Array<{ incident_id: string; detail: string; stage?: string }> = [];
 
   for (const incident of stuck) {
+    // Always allow npm on this cron worker
+    process.env.AGENTIC_OPS_FORCE_INLINE_PATCH = '1';
     let current = incident;
-    if (!current.patch_commit_sha) {
-      const patched = await redriveEngPatch(current);
-      redrives.push({
-        incident_id: current.incident_id,
-        detail: patched.detail,
+    const patched = await redriveEngPatch(current);
+    redrives.push({
+      incident_id: current.incident_id,
+      detail: patched.detail,
+    });
+    if (patched.commitSha) {
+      const { transitionStage } = await import('@/lib/agentic-ops/state-ledger');
+      await transitionStage(current.incident_id, ['ENG_PATCH'], {
+        stage: 'ENG_PATCH',
+        patch_commit_sha: patched.commitSha,
+        error: null,
+        patch_attempts: (current.patch_attempts || 0) + 1,
       });
-      if (!patched.commitSha) continue;
-      const refreshed = await getIncident(current.incident_id);
-      if (!refreshed) continue;
-      current = refreshed;
     }
+    const refreshed = await getIncident(current.incident_id);
+    if (!refreshed?.patch_commit_sha) continue;
+    current = refreshed;
 
     const advanced = await advanceEngPatchWithPreprodEvidence(current);
     redrives.push({
