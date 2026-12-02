@@ -1,5 +1,6 @@
 # Open Portfolio (B2B) — robots policy
 # Served at https://www.openportfolio.co.uk/robots.txt
+# Phase A · A1 — AI crawler parity with Pocket (CMD1×CMD2 2026-12-02)
 
 User-agent: *
 Allow: /
@@ -14,12 +15,25 @@ Allow: /
 User-agent: LinkedInBot
 Allow: /
 
-# LLM citation crawlers — invite institutional pillars; block raw API firehose
+# LLM / answer-engine crawlers — invite institutional pillars; block raw API firehose
+# Google-Extended = Gemini Apps / Vertex grounding (NOT Google AI Mode/Overviews — those use Googlebot + Search index)
+User-agent: Google-Extended
+Allow: /
+Allow: /learn/
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /architecture
+Allow: /press/
+Disallow: /api/
+Disallow: /admin/
+
 User-agent: OAI-SearchBot
 Allow: /
 Allow: /learn/
 Allow: /llms.txt
 Allow: /llms-full.txt
+Allow: /architecture
+Allow: /press/
 Disallow: /api/
 
 User-agent: ChatGPT-User
@@ -27,6 +41,8 @@ Allow: /
 Allow: /learn/
 Allow: /llms.txt
 Allow: /llms-full.txt
+Allow: /architecture
+Allow: /press/
 Disallow: /api/
 
 User-agent: GPTBot
@@ -34,6 +50,8 @@ Allow: /
 Allow: /learn/
 Allow: /llms.txt
 Allow: /llms-full.txt
+Allow: /architecture
+Allow: /press/
 Disallow: /api/
 
 User-agent: PerplexityBot
@@ -41,6 +59,8 @@ Allow: /
 Allow: /learn/
 Allow: /llms.txt
 Allow: /llms-full.txt
+Allow: /architecture
+Allow: /press/
 Disallow: /api/
 
 User-agent: ClaudeBot
@@ -48,6 +68,8 @@ Allow: /
 Allow: /learn/
 Allow: /llms.txt
 Allow: /llms-full.txt
+Allow: /architecture
+Allow: /press/
 Disallow: /api/
 
 User-agent: Claude-Web
@@ -55,6 +77,8 @@ Allow: /
 Allow: /learn/
 Allow: /llms.txt
 Allow: /llms-full.txt
+Allow: /architecture
+Allow: /press/
 Disallow: /api/
 
 User-agent: anthropic-ai
@@ -62,10 +86,32 @@ Allow: /
 Allow: /learn/
 Allow: /llms.txt
 Allow: /llms-full.txt
+Allow: /architecture
+Allow: /press/
+Disallow: /api/
+
+# Claude Search (enterprise / citation path)
+User-agent: Claude-SearchBot
+Allow: /
+Allow: /learn/
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /architecture
+Allow: /press/
+Disallow: /api/
+
+# Bingbot powers Microsoft Copilot retrieval for UK enterprise IT
+User-agent: Bingbot
+Allow: /
+Allow: /learn/
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /architecture
+Allow: /press/
 Disallow: /api/
 
 Sitemap: https://www.openportfolio.co.uk/sitemap.xml
 
-# AI-context feeds (Wave 2)
+# AI-context feeds
 # https://www.openportfolio.co.uk/llms.txt
 # https://www.openportfolio.co.uk/llms-full.txt

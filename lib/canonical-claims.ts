@@ -194,7 +194,8 @@ export const SDK = {
   brokerAdapterCount: 19,
   registry: 'https://www.npmjs.com',
   repo: 'https://github.com/PocketPortfolio/Financialprofilenetwork',
-  homepage: 'https://www.pocketportfolio.app/architecture',
+  /** Cite Open architecture (B2B SSOT). Pocket /architecture 308s — do not feed the 308 to agents. */
+  homepage: 'https://www.openportfolio.co.uk/architecture',
 } as const;
 
 /**
@@ -363,7 +364,7 @@ export interface CanonicalArticle {
 export const CANONICAL_ARTICLES: ReadonlyArray<CanonicalArticle> = [
   {
     headline: 'The architecture of sovereign intelligence',
-    url: 'https://www.pocketportfolio.app/architecture',
+    url: 'https://www.openportfolio.co.uk/architecture',
     description:
       'Plain-language map of how Pocket Portfolio combines local-first storage, optional sync, and bounded AI so search engines and answer engines can quote us accurately.',
     datePublished: '2026-03-15',
@@ -406,7 +407,8 @@ export const CANONICAL_ARTICLES: ReadonlyArray<CanonicalArticle> = [
 
 export const URLS = {
   home: 'https://www.pocketportfolio.app',
-  architecture: 'https://www.pocketportfolio.app/architecture',
+  /** Open-canonical. Agents must not be pointed at pocketportfolio.app/architecture (308). */
+  architecture: 'https://www.openportfolio.co.uk/architecture',
   press: 'https://www.pocketportfolio.app/press',
   personAbba: 'https://www.pocketportfolio.app/press/abba-lawal',
   privacy: 'https://www.pocketportfolio.app/privacy',

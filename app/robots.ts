@@ -82,6 +82,16 @@ export default function robots(): MetadataRoute.Robots {
         allow: ['/', '/learn/', '/blog/', '/book/', '/import/', '/s/', '/llms.txt', '/llms-full.txt', '/press/'],
         disallow: ['/admin/', '/demo/', '/_next/', '/api/'],
       },
+      {
+        userAgent: 'Claude-SearchBot',
+        allow: ['/', '/learn/', '/blog/', '/book/', '/import/', '/s/', '/llms.txt', '/llms-full.txt', '/press/'],
+        disallow: ['/admin/', '/demo/', '/_next/', '/api/'],
+      },
+      {
+        userAgent: 'Bingbot',
+        allow: ['/', '/learn/', '/blog/', '/book/', '/import/', '/s/', '/llms.txt', '/llms-full.txt', '/press/'],
+        disallow: ['/admin/', '/demo/', '/_next/', '/api/'],
+      },
     ],
     sitemap: 'https://www.pocketportfolio.app/sitemap.xml',
     host: 'https://www.pocketportfolio.app',

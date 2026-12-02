@@ -54,9 +54,13 @@ function openCanonicalHost(requestHost: string): string {
   if (isDevOpenLocalHost(requestHost)) return OPEN_CANONICAL_HOST_DEV;
   return OPEN_CANONICAL_HOST_PRODUCTION;
 }
+/** IndexNow key (AEO Phase A · A1) — must match public/ + public/open/ key files. */
+const INDEXNOW_KEY_PATH = '/96bbab64144d89d74c13cf24be3d38f5.txt';
+
 const OPEN_SPECIAL_FILES: ReadonlySet<string> = new Set([
   '/robots.txt',
   '/sitemap.xml',
+  INDEXNOW_KEY_PATH,
 ]);
 
 /** Middleware rewrite target — page calls notFound() → app/open/not-found.tsx. */

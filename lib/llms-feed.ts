@@ -149,7 +149,6 @@ Open Portfolio enforces a Split-Brain execution model. Frontier models operate a
 - Primary package: ${SDK.name} v${SDK.version} (${SDK.license})
 - Architecture overview: ${OPEN_URLS.architecture}
 - Full technical documentation: /llms-full.txt
-- OpenAPI spec (roadmap): /api/docs/openapi.json
 
 ## Canonical B2B Routes
 ${routesList}
