@@ -20,7 +20,38 @@ type GscTotals = { clicks: number; impressions: number; ctr: number; position: n
 interface TelemetryPayload {
   generatedAt: string;
   windowDays: number;
-  auth: { googleSa: boolean; googleSaEmail?: string | null; stripe: boolean };
+  auth: { googleSa: boolean; googleSaEmail?: string | null; stripe: boolean; bing?: boolean };
+  bing?: {
+    configured: boolean;
+    note: string;
+    pocket: {
+      siteUrl: string;
+      totals: { clicks: number; impressions: number; ctr: number };
+      cleanTotals: { clicks: number; impressions: number; ctr: number };
+      collisionTotals: { clicks: number; impressions: number; ctr: number; impressionShare: number };
+      topQueries: Array<{
+        query: string;
+        clicks: number;
+        impressions: number;
+        ctr: number;
+        position: number;
+        bucket: Bucket;
+      }>;
+    } | null;
+    open: {
+      siteUrl: string;
+      totals: { clicks: number; impressions: number; ctr: number };
+      cleanTotals: { clicks: number; impressions: number; ctr: number };
+      topQueries: Array<{
+        query: string;
+        clicks: number;
+        impressions: number;
+        ctr: number;
+        position: number;
+        bucket: Bucket;
+      }>;
+    } | null;
+  };
   pin: { paidKeys: number; mrrGbp: number; day28Pass: boolean; configured: boolean };
   gsc: {
     siteUrl: string;
@@ -260,7 +291,7 @@ export default function AdminGrowthTelemetryPage() {
         ))}
 
         {loadingData && !data ? (
-          <p style={{ fontFamily: 'ui-monospace, monospace' }}>Fetching GSC / GA4 / Stripe…</p>
+          <p style={{ fontFamily: 'ui-monospace, monospace' }}>Fetching GSC / GA4 / Bing / Stripe…</p>
         ) : null}
 
         <section
@@ -346,6 +377,28 @@ export default function AdminGrowthTelemetryPage() {
             value={openMix ? `${Math.round(openMix.pillarPageShare * 100)}%` : '—'}
             hint="B2B architecture / learn / tier1"
             pass={openMix ? openMix.pillarPageShare >= 0.05 : undefined}
+          />
+          <PinCard
+            label="Bing Pocket clicks (Web+Chat)"
+            value={
+              data?.bing?.pocket ? String(data.bing.pocket.totals.clicks) : data?.bing?.configured === false ? '—' : '—'
+            }
+            hint={
+              data?.bing?.pocket
+                ? `${data.bing.pocket.totals.impressions.toLocaleString()} impr · ${(data.bing.pocket.totals.ctr * 100).toFixed(2)}% CTR · Copilot surface`
+                : data?.auth?.bing === false || data?.bing?.configured === false
+                  ? 'Set BING_WEBMASTER_API_KEY on Vercel'
+                  : 'Bing Webmaster · weekly lag OK'
+            }
+          />
+          <PinCard
+            label="Bing Open clicks (Web+Chat)"
+            value={data?.bing?.open ? String(data.bing.open.totals.clicks) : '—'}
+            hint={
+              data?.bing?.open
+                ? `${data.bing.open.totals.impressions.toLocaleString()} impr · clean ${data.bing.open.cleanTotals.clicks} clk`
+                : 'openportfolio.co.uk · Copilot / Bing'
+            }
           />
         </section>
 
@@ -660,6 +713,105 @@ export default function AdminGrowthTelemetryPage() {
           </HudPanel>
         </div>
 
+        <section style={{ marginTop: 32, marginBottom: 24 }}>
+          <h2
+            style={{
+              fontSize: 13,
+              letterSpacing: '0.1em',
+              textTransform: 'uppercase',
+              color: 'var(--accent-warm)',
+              fontFamily: 'ui-monospace, monospace',
+              marginBottom: 8,
+            }}
+          >
+            Bing · Copilot retrieval surface (Web + Chat)
+          </h2>
+          <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12, maxWidth: 720 }}>
+            Command pin only. Answer agents do not call this API — they crawl public pages / llms.txt that Bing
+            indexes. Use these numbers to see if IndexNow + Open robots parity moved Bing/Copilot impressions.
+          </p>
+        </section>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 20 }}>
+          <HudPanel title="Bing Pocket · top queries">
+            {!data?.bing?.configured ? (
+              <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                Set <code>BING_WEBMASTER_API_KEY</code> (Bing Webmaster → Settings → API Access). Match{' '}
+                <code>BING_SITE_URL_POCKET</code> to the verified property URL.
+              </p>
+            ) : !data.bing.pocket ? (
+              <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                {data.bing.note || 'Pocket Bing fetch failed — check siteUrl trailing slash vs verified property.'}
+              </p>
+            ) : data.bing.pocket.topQueries.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                No query rows yet (fresh property / weekly lag). Totals: {data.bing.pocket.totals.clicks} clk /{' '}
+                {data.bing.pocket.totals.impressions} impr.
+              </p>
+            ) : (
+              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', fontFamily: 'ui-monospace, monospace' }}>
+                <thead>
+                  <tr style={{ color: 'var(--text-muted)', textAlign: 'left' }}>
+                    <th>Query</th>
+                    <th>Clk</th>
+                    <th>Imp</th>
+                    <th>Bucket</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.bing.pocket.topQueries.slice(0, 10).map((row) => (
+                    <tr key={row.query} style={{ background: BUCKET_COLOR[row.bucket] }}>
+                      <td style={{ padding: '6px 4px' }}>{row.query}</td>
+                      <td>{row.clicks}</td>
+                      <td>{row.impressions}</td>
+                      <td>{row.bucket}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </HudPanel>
+
+          <HudPanel title="Bing Open · top queries (AEO / Copilot)">
+            {!data?.bing?.configured ? (
+              <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                Same API key covers both verified hosts. Set <code>BING_SITE_URL_OPEN</code> to the exact Bing
+                property string.
+              </p>
+            ) : !data.bing.open ? (
+              <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                {data.bing.note || 'Open Bing fetch failed.'}
+              </p>
+            ) : data.bing.open.topQueries.length === 0 ? (
+              <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                No query rows yet. Totals: {data.bing.open.totals.clicks} clk / {data.bing.open.totals.impressions}{' '}
+                impr · clean {data.bing.open.cleanTotals.clicks} clk.
+              </p>
+            ) : (
+              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', fontFamily: 'ui-monospace, monospace' }}>
+                <thead>
+                  <tr style={{ color: 'var(--text-muted)', textAlign: 'left' }}>
+                    <th>Query</th>
+                    <th>Clk</th>
+                    <th>Imp</th>
+                    <th>Bucket</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.bing.open.topQueries.slice(0, 10).map((row) => (
+                    <tr key={row.query} style={{ background: BUCKET_COLOR[row.bucket] }}>
+                      <td style={{ padding: '6px 4px' }}>{row.query}</td>
+                      <td>{row.clicks}</td>
+                      <td>{row.impressions}</td>
+                      <td>{row.bucket}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </HudPanel>
+        </div>
+
         <p style={{ marginTop: 28, fontSize: 12, color: 'var(--text-muted)', fontFamily: 'ui-monospace, monospace' }}>
           {data?.generatedAt ? `Generated ${data.generatedAt}` : ''}
           {data?.gsc
@@ -668,6 +820,7 @@ export default function AdminGrowthTelemetryPage() {
           {openMix
             ? ` · Open blog farm ${Math.round(openMix.blogFarmPageShare * 100)}% · pillar ${Math.round(openMix.pillarPageShare * 100)}%`
             : ' · Open page mix waiting on GSC'}
+          {data?.bing?.configured ? ' · Bing pin live' : ' · Bing pin waiting on API key'}
         </p>
       </main>
     </div>

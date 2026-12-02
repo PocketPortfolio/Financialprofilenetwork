@@ -11,6 +11,7 @@ import {
   gscPocketSiteUrl,
 } from '@/lib/telemetry/gsc-client';
 import { fetchStripePaidKeysPin } from '@/lib/telemetry/stripe-paid-keys';
+import { fetchBingTelemetry } from '@/lib/telemetry/bing-webmaster-client';
 import { getOpenPortfolioConversionFunnel } from '@/lib/open-portfolio/contact-leads-firestore';
 
 export const dynamic = 'force-dynamic';
@@ -75,6 +76,19 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  const bing = await fetchBingTelemetry(28).catch((e: Error) => {
+    warnings.push(`Bing: ${e.message}`);
+    return {
+      configured: false,
+      pocket: null,
+      open: null,
+      note: e.message,
+    };
+  });
+  if (bing.configured && (!bing.pocket || !bing.open)) {
+    warnings.push(`Bing: ${bing.note}`);
+  }
+
   const funnelStart = new Date(Date.now() - 28 * 24 * 60 * 60 * 1000);
   const conversionFunnel = await getOpenPortfolioConversionFunnel(funnelStart).catch((e: Error) => {
     warnings.push(`Open leads funnel: ${e.message}`);
@@ -106,13 +120,19 @@ export async function GET(request: NextRequest) {
   const body = {
     generatedAt: new Date().toISOString(),
     windowDays: 28,
-    auth: { googleSa: saReady, googleSaEmail: growthSaEmail() ?? null, stripe: stripe.configured },
+    auth: {
+      googleSa: saReady,
+      googleSaEmail: growthSaEmail() ?? null,
+      stripe: stripe.configured,
+      bing: bing.configured,
+    },
     pin: stripe,
     gsc,
     gscOpen,
     pageMix,
     openPageMix,
     ga4,
+    bing,
     conversionFunnel: {
       ...conversionFunnel,
       openSerpClicks: openPillarClicks,
