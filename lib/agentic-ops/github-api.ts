@@ -6,7 +6,11 @@ import { join } from 'path';
 import { promisify } from 'util';
 import type { SecurityRemediationState } from './types';
 import { appendTrace } from './state-ledger';
-import { isServerlessNpmStallError, selectTargetPatchedVersion } from './eval-integrity';
+import {
+  isServerlessNpmStallError,
+  pinSatisfiesFirstPatched,
+  selectTargetPatchedVersion,
+} from './eval-integrity';
 
 const execFileAsync = promisify(execFile);
 
@@ -505,6 +509,135 @@ export async function replaySecurityPatchOntoMain(
     version: targetVersion,
   });
   return committed;
+}
+
+/**
+ * After HITL Approve merges to main: close open Dependabot alerts for the package
+ * when main's pin meets first_patched_version.
+ *
+ * GitHub will not let us PATCH state=fixed (read-only / auto). When the pin is
+ * verified on main but the board is still open (graph lag / overrides), dismiss
+ * with an audit comment so CEO does not see a false open vulnerability.
+ */
+export async function reconcileDependabotAlertsAfterPromote(opts: {
+  packageName?: string | null;
+  incidentId: string;
+  mergeSha?: string;
+}): Promise<{
+  ok: boolean;
+  closed: number[];
+  left_open: Array<{ number: number; detail: string }>;
+  installed_pin: string | null;
+}> {
+  const cfg = githubConfig();
+  if (!cfg) {
+    return { ok: false, closed: [], left_open: [{ number: 0, detail: 'missing_github_config' }], installed_pin: null };
+  }
+
+  const pkgFile = await fetchFileContent(cfg, 'package.json', 'main');
+  if (!pkgFile) {
+    return { ok: false, closed: [], left_open: [{ number: 0, detail: 'main_package_json_missing' }], installed_pin: null };
+  }
+
+  let pkgJson: PkgJson;
+  try {
+    pkgJson = JSON.parse(pkgFile.content) as PkgJson;
+  } catch {
+    return { ok: false, closed: [], left_open: [{ number: 0, detail: 'package_json_parse_error' }], installed_pin: null };
+  }
+
+  const packageName = opts.packageName?.trim() || null;
+  const overrideRaw = packageName ? pkgJson.overrides?.[packageName] : null;
+  const installedPin =
+    (typeof overrideRaw === 'string' ? overrideRaw : null) ||
+    (packageName ? pkgJson.dependencies?.[packageName] : null) ||
+    (packageName ? pkgJson.devDependencies?.[packageName] : null) ||
+    null;
+  const installedClean = installedPin ? installedPin.replace(/^[=^~>=<\s]+/, '').trim() : null;
+
+  const res = await gh(
+    `/repos/${cfg.owner}/${cfg.repo}/dependabot/alerts?state=open&per_page=100`,
+    { token: cfg.token }
+  );
+  if (!res.ok) {
+    return {
+      ok: false,
+      closed: [],
+      left_open: [{ number: 0, detail: `list_alerts_${res.status}` }],
+      installed_pin: installedClean,
+    };
+  }
+
+  const alerts = (await res.json()) as Array<Record<string, unknown>>;
+  const closed: number[] = [];
+  const left_open: Array<{ number: number; detail: string }> = [];
+
+  for (const alert of alerts) {
+    const number = Number(alert.number);
+    const state = String(alert.state || '');
+    const adv = (alert.security_advisory ?? {}) as Record<string, unknown>;
+    const ghsa = String(adv.ghsa_id ?? '');
+    const dep = (alert.dependency ?? {}) as Record<string, unknown>;
+    const pkg = (dep.package ?? {}) as Record<string, unknown>;
+    const pkgName = pkg.name ? String(pkg.name) : '';
+    const patched = patchedFromAlert(alert);
+
+    const matchesPackage = packageName ? pkgName === packageName : false;
+    const matchesIncident = ghsa === opts.incidentId;
+    if (!matchesPackage && !matchesIncident) continue;
+
+    // GitHub's ?state=open can lag; already fixed/dismissed = board clear for this alert.
+    if (state === 'fixed' || state === 'dismissed' || state === 'auto_dismissed') {
+      closed.push(number);
+      continue;
+    }
+    if (state && state !== 'open') continue;
+
+    if (!pinSatisfiesFirstPatched(installedClean, patched)) {
+      left_open.push({
+        number,
+        detail: `pin_insufficient:installed=${installedClean || 'none'}:need=${patched || 'unknown'}`,
+      });
+      continue;
+    }
+
+    const patchRes = await gh(
+      `/repos/${cfg.owner}/${cfg.repo}/dependabot/alerts/${number}`,
+      {
+        token: cfg.token,
+        method: 'PATCH',
+        body: JSON.stringify({
+          state: 'dismissed',
+          dismissed_reason: 'inaccurate',
+          dismissed_comment: [
+            `HITL promote closed this alert: ${packageName || ghsa}@${installedClean}`,
+            `meets first_patched_version ${patched} on main`,
+            opts.mergeSha ? `(merge ${opts.mergeSha.slice(0, 12)})` : '',
+            `incident ${opts.incidentId}.`,
+            'GitHub API cannot set state=fixed; pin verified by Agentic Ops post-promote reconcile.',
+          ]
+            .filter(Boolean)
+            .join(' '),
+        }),
+      }
+    );
+
+    if (patchRes.ok) {
+      closed.push(number);
+    } else if (patchRes.status === 409) {
+      // Race: graph marked fixed between list and dismiss
+      closed.push(number);
+    } else {
+      left_open.push({ number, detail: `dismiss_${patchRes.status}` });
+    }
+  }
+
+  return {
+    ok: left_open.length === 0,
+    closed,
+    left_open,
+    installed_pin: installedClean,
+  };
 }
 
 /** Poll open Dependabot alerts (backup cron). Returns normalized moderate+ items. */

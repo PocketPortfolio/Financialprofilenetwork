@@ -67,3 +67,18 @@ export function isHonourableGateEvidence(
 ): boolean {
   return evidence === 'vercel_preview' || evidence === 'verify_security_gate';
 }
+
+/**
+ * True when installed pin on main meets or exceeds the alert's first_patched_version.
+ * Used post-promote: if true, the Security board must not stay "open".
+ */
+export function pinSatisfiesFirstPatched(
+  installedPin: string | null | undefined,
+  firstPatchedVersion: string | null | undefined
+): boolean {
+  if (!installedPin || !firstPatchedVersion) return false;
+  const installed = installedPin.replace(/^[=^~>=<\s]+/, '').trim();
+  const need = firstPatchedVersion.replace(/^[=^~>=<\s]+/, '').trim();
+  if (!installed || !need) return false;
+  return comparePatchedVersions(installed, need) >= 0;
+}

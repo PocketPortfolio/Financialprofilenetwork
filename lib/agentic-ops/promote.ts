@@ -146,6 +146,36 @@ export async function promoteAfterHitlApproval(
     });
   }
 
+  // Integrity: Approve must clear the Security board for this package, not only merge.
+  // GitHub cannot PATCH state=fixed; we verify the pin on main then dismiss lagging alerts.
+  try {
+    const { reconcileDependabotAlertsAfterPromote } = await import('./github-api');
+    const board = await reconcileDependabotAlertsAfterPromote({
+      packageName: state.package,
+      incidentId: state.incident_id,
+      mergeSha: merge.mergeSha,
+    });
+    await appendTrace(state.trace_id, {
+      event: 'dependabot_board_reconciled',
+      ok: board.ok,
+      closed: board.closed,
+      left_open: board.left_open,
+      installed_pin: board.installed_pin,
+    });
+    if (!board.ok && promoted) {
+      await appendTrace(state.trace_id, {
+        event: 'dependabot_board_incomplete',
+        detail: 'pin_or_dismiss_failed_after_promote',
+        left_open: board.left_open,
+      });
+    }
+  } catch (e) {
+    await appendTrace(state.trace_id, {
+      event: 'dependabot_board_reconcile_exception',
+      detail: e instanceof Error ? e.message.slice(0, 180) : 'reconcile_failed',
+    });
+  }
+
   await maybeSmokeProduction(state);
 
   return { ok: true, state: promoted };

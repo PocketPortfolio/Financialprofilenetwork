@@ -182,6 +182,14 @@ describe('eval-integrity (harness paradox lessons)', () => {
     expect(isHonourableGateEvidence('verify_security_gate')).toBe(true);
     expect(isHonourableGateEvidence(null)).toBe(false);
   });
+
+  it('requires installed pin ≥ first_patched_version before board can clear', async () => {
+    const { pinSatisfiesFirstPatched } = await import('@/lib/agentic-ops/eval-integrity');
+    expect(pinSatisfiesFirstPatched('8.0.2', '8.0.0')).toBe(true);
+    expect(pinSatisfiesFirstPatched('0.8.0', '0.8.1')).toBe(false);
+    expect(pinSatisfiesFirstPatched('11.0.8', '11.0.8')).toBe(true);
+    expect(pinSatisfiesFirstPatched(null, '8.0.0')).toBe(false);
+  });
 });
 
 describe('preprod gates', () => {
