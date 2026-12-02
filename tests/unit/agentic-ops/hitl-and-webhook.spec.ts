@@ -115,6 +115,75 @@ describe('business-ops-calendar', () => {
   });
 });
 
+describe('shouldDeferEngPatchToCron', () => {
+  it('defers npm Eng patch on Vercel webhook path', async () => {
+    const { shouldDeferEngPatchToCron } = await import('@/lib/agentic-ops/pipeline');
+    expect(
+      shouldDeferEngPatchToCron({
+        VERCEL: '1',
+      } as NodeJS.ProcessEnv)
+    ).toBe(true);
+  });
+
+  it('runs inline when cron forces patch', async () => {
+    const { shouldDeferEngPatchToCron } = await import('@/lib/agentic-ops/pipeline');
+    expect(
+      shouldDeferEngPatchToCron({
+        VERCEL: '1',
+        AGENTIC_OPS_FORCE_INLINE_PATCH: '1',
+      } as NodeJS.ProcessEnv)
+    ).toBe(false);
+  });
+
+  it('runs inline off Vercel', async () => {
+    const { shouldDeferEngPatchToCron } = await import('@/lib/agentic-ops/pipeline');
+    expect(shouldDeferEngPatchToCron({} as NodeJS.ProcessEnv)).toBe(false);
+  });
+});
+
+describe('eval-integrity (harness paradox lessons)', () => {
+  it('selects package-wide MAX patched version — never weaker GHSA short-circuit', async () => {
+    const { selectTargetPatchedVersion } = await import('@/lib/agentic-ops/eval-integrity');
+    const target = selectTargetPatchedVersion(
+      [
+        {
+          ghsa_id: 'GHSA-25mm-r35j-6hgm',
+          package_name: 'tar',
+          first_patched_version: '7.5.24',
+        },
+        {
+          ghsa_id: 'GHSA-other-tar-800',
+          package_name: 'tar',
+          first_patched_version: '8.0.2',
+        },
+        {
+          ghsa_id: 'GHSA-ws',
+          package_name: 'ws',
+          first_patched_version: '8.23.0',
+        },
+      ],
+      'GHSA-25mm-r35j-6hgm',
+      'tar'
+    );
+    expect(target).toBe('8.0.2');
+  });
+
+  it('flags Vercel sbx_user ENOENT as serverless stall', async () => {
+    const { isServerlessNpmStallError, isHonourableGateEvidence } = await import(
+      '@/lib/agentic-ops/eval-integrity'
+    );
+    expect(
+      isServerlessNpmStallError(
+        "eng_patch:Command failed: npm install\nnpm error path /home/sbx_user1051"
+      )
+    ).toBe(true);
+    expect(isServerlessNpmStallError('awaiting_cron_eng_patch')).toBe(true);
+    expect(isServerlessNpmStallError('diff_scope_violations:foo')).toBe(false);
+    expect(isHonourableGateEvidence('verify_security_gate')).toBe(true);
+    expect(isHonourableGateEvidence(null)).toBe(false);
+  });
+});
+
 describe('preprod gates', () => {
   it('rejects synthetic eng-commit tech evidence', async () => {
     const { assertTechGatesGreen, assertPreprodReadyToPromote } = await import(

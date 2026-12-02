@@ -24,6 +24,18 @@ function appOrigin(): string {
   );
 }
 
+/**
+ * Eng patch must never run npm inside the GitHub webhook path on Vercel.
+ * Cron sets AGENTIC_OPS_FORCE_INLINE_PATCH=1; local/operator may set ALLOW_SERVERLESS_NPM.
+ */
+export function shouldDeferEngPatchToCron(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (
+    env.VERCEL === '1' &&
+    env.AGENTIC_OPS_ALLOW_SERVERLESS_NPM !== '1' &&
+    env.AGENTIC_OPS_FORCE_INLINE_PATCH !== '1'
+  );
+}
+
 export async function ingestAndStartPipeline(input: {
   incident_id: string;
   source_event: SecuritySourceEvent;
@@ -82,10 +94,7 @@ export async function runTriageStage(
     // HARD RULE: never run npm Eng patch inside the GitHub webhook request path on Vercel.
     // Serverless $HOME is unwritable; floods caused 500s and silent ENG_PATCH stalls.
     // Cron (/api/cron/agentic-ops-backup-poll) owns Eng patch + pre-prod evidence.
-    const deferPatch =
-      process.env.VERCEL === '1' &&
-      process.env.AGENTIC_OPS_ALLOW_SERVERLESS_NPM !== '1' &&
-      process.env.AGENTIC_OPS_FORCE_INLINE_PATCH !== '1';
+    const deferPatch = shouldDeferEngPatchToCron();
 
     await appendTrace(next.trace_id, {
       event: deferPatch ? 'eng_patch_deferred_to_cron' : 'eng_patch_requested',

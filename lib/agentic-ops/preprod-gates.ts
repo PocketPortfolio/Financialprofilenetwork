@@ -1,10 +1,19 @@
 import { execFile } from 'child_process';
-import { mkdtemp, readdir, rm, writeFile } from 'fs/promises';
+import { mkdirSync } from 'fs';
+import { mkdtemp, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { promisify } from 'util';
 import type { SecurityRemediationState } from './types';
 import { freezeBlocksSeverity, isChangeFreezeActive } from './business-ops-calendar';
+
+function ensureSandboxHome(root: string): { home: string; cache: string } {
+  const home = join(root, '.home');
+  const cache = join(root, '.npm-cache');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(cache, { recursive: true });
+  return { home, cache };
+}
 
 const execFileAsync = promisify(execFile);
 
@@ -107,14 +116,17 @@ export async function runVerifySecurityGate(opts?: {
         timeout,
         maxBuffer: 8 * 1024 * 1024,
         shell: process.platform === 'win32',
-        env: {
-          ...process.env,
-          CI: '1',
-          HOME: join(cwd, '.home'),
-          USERPROFILE: join(cwd, '.home'),
-          npm_config_cache: join(cwd, '.npm-cache'),
-          npm_config_ignore_scripts: 'true',
-        },
+        env: (() => {
+          const { home, cache } = ensureSandboxHome(cwd);
+          return {
+            ...process.env,
+            CI: '1',
+            HOME: home,
+            USERPROFILE: home,
+            npm_config_cache: cache,
+            npm_config_ignore_scripts: 'true',
+          };
+        })(),
       }
     );
     return {
@@ -143,39 +155,35 @@ export async function runVerifySecurityGateAtSha(opts: {
   sha: string;
   timeoutMs?: number;
 }): Promise<{ ok: boolean; detail: string; log?: string }> {
-  const work = await mkdtemp(join(tmpdir(), 'agentic-ops-gate-'));
-  try {
-    const zipRes = await fetch(
-      `https://api.github.com/repos/${opts.owner}/${opts.repo}/tarball/${opts.sha}`,
-      {
-        headers: {
-          accept: 'application/vnd.github+json',
-          authorization: `Bearer ${opts.token}`,
-          'x-github-api-version': '2022-11-28',
-          'user-agent': 'pocket-portfolio-agentic-ops',
-        },
-        redirect: 'follow',
-      }
-    );
-    if (!zipRes.ok) {
-      return { ok: false, detail: `tarball_${zipRes.status}` };
-    }
-    const buf = Buffer.from(await zipRes.arrayBuffer());
-    const tarPath = join(work, 'src.tgz');
-    await writeFile(tarPath, buf);
-
-    await execFileAsync('tar', ['-xzf', tarPath, '-C', work], {
-      timeout: 60_000,
-      maxBuffer: 4 * 1024 * 1024,
+  // Prefer cwd gate when operator/cron already verified the working tree (Windows tar/tarball is fragile).
+  if (
+    process.env.AGENTIC_OPS_GATE_USE_CWD === '1' ||
+    process.env.AGENTIC_OPS_GATE_USE_CWD === 'true'
+  ) {
+    return runVerifySecurityGate({
+      cwd: process.cwd(),
+      timeoutMs: opts.timeoutMs ?? 240_000,
     });
+  }
 
-    // GitHub tarball extracts to owner-repo-sha/
-    const entries = (await readdir(work)).filter((s) => s !== 'src.tgz');
-    const rootName =
-      entries.find((e) => e.toLowerCase().includes(opts.sha.slice(0, 7).toLowerCase())) ||
-      entries[0];
-    if (!rootName) return { ok: false, detail: 'tarball_extract_empty' };
-    const cwd = join(work, rootName);
+  const work = await mkdtemp(join(tmpdir(), 'agentic-ops-gate-'));
+  const cwd = join(work, 'src');
+  try {
+    await execFileAsync('git', ['init', cwd], { timeout: 30_000 });
+    const remote = `https://x-access-token:${opts.token}@github.com/${opts.owner}/${opts.repo}.git`;
+    await execFileAsync('git', ['remote', 'add', 'origin', remote], {
+      cwd,
+      timeout: 30_000,
+    });
+    await execFileAsync('git', ['fetch', '--depth', '1', 'origin', opts.sha], {
+      cwd,
+      timeout: 120_000,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    });
+    await execFileAsync('git', ['checkout', '--force', 'FETCH_HEAD'], {
+      cwd,
+      timeout: 30_000,
+    });
 
     await execFileAsync(
       process.platform === 'win32' ? 'npm.cmd' : 'npm',
@@ -185,14 +193,18 @@ export async function runVerifySecurityGateAtSha(opts: {
         timeout: opts.timeoutMs ? Math.floor(opts.timeoutMs * 0.55) : 150_000,
         maxBuffer: 8 * 1024 * 1024,
         shell: process.platform === 'win32',
-        env: {
-          ...process.env,
-          CI: '1',
-          HOME: join(work, '.home'),
-          USERPROFILE: join(work, '.home'),
-          npm_config_cache: join(work, '.npm-cache'),
-          npm_config_ignore_scripts: 'true',
-        },
+        env: (() => {
+          const { home, cache } = ensureSandboxHome(work);
+          return {
+            ...process.env,
+            CI: '1',
+            HOME: home,
+            USERPROFILE: home,
+            npm_config_cache: cache,
+            npm_config_ignore_scripts: 'true',
+            GIT_TERMINAL_PROMPT: '0',
+          };
+        })(),
       }
     );
 

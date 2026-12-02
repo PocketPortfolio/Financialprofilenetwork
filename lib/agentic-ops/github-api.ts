@@ -1,10 +1,12 @@
 import { execFile } from 'child_process';
+import { mkdirSync } from 'fs';
 import { mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { promisify } from 'util';
 import type { SecurityRemediationState } from './types';
 import { appendTrace } from './state-ledger';
+import { isServerlessNpmStallError, selectTargetPatchedVersion } from './eval-integrity';
 
 const execFileAsync = promisify(execFile);
 
@@ -119,43 +121,40 @@ async function resolveFirstPatchedVersion(
   if (!res.ok) return null;
   const data = (await res.json()) as Array<Record<string, unknown>>;
 
-  let packageFallback: string | null = null;
-  for (const alert of data) {
+  const alerts = data.map((alert) => {
     const adv = (alert.security_advisory ?? {}) as Record<string, unknown>;
-    const ghsa = String(adv.ghsa_id ?? '');
     const dep = (alert.dependency ?? {}) as Record<string, unknown>;
     const pkg = (dep.package ?? {}) as Record<string, unknown>;
-    const pkgName = pkg.name ? String(pkg.name) : undefined;
-    const patched = patchedFromAlert(alert);
-    if (!patched) continue;
+    return {
+      ghsa_id: String(adv.ghsa_id ?? ''),
+      package_name: pkg.name ? String(pkg.name) : undefined,
+      first_patched_version: patchedFromAlert(alert),
+    };
+  });
 
-    if (ghsa === incidentId && (!packageName || pkgName === packageName)) {
-      return patched;
-    }
-    // Fallback: strongest known patch for this package across open alerts
-    if (packageName && pkgName === packageName) {
-      if (!packageFallback || patched.localeCompare(packageFallback, undefined, { numeric: true }) > 0) {
-        packageFallback = patched;
-      }
-    }
-  }
-  return packageFallback;
+  // Package-wide MAX patched version — never weaker GHSA short-circuit.
+  return selectTargetPatchedVersion(alerts, incidentId, packageName);
 }
 
 /** Force npm cache/home into the work dir — Vercel sandbox has no writable $HOME. */
 function npmSandboxEnv(workDir: string): NodeJS.ProcessEnv {
   const home = join(workDir, '.home');
+  const cache = join(workDir, '.npm-cache');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(cache, { recursive: true });
   return {
     ...process.env,
     HOME: home,
     USERPROFILE: home,
-    npm_config_cache: join(workDir, '.npm-cache'),
+    npm_config_cache: cache,
     npm_config_userconfig: join(workDir, '.npmrc'),
     npm_config_ignore_scripts: 'true',
     npm_config_update_notifier: 'false',
     CI: '1',
   };
 }
+
+export { isServerlessNpmStallError };
 
 async function fetchFileContent(
   cfg: { token: string; owner: string; repo: string },
