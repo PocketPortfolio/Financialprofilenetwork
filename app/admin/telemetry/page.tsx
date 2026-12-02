@@ -85,6 +85,21 @@ interface TelemetryPayload {
     conversionEvents: Array<{ eventName: string; eventCount: number }>;
     enterpriseLandings: Array<{ landingPage: string; sessions: number; avgEngagementSec: number }>;
   } | null;
+  aeoReferrals?: {
+    windowDays: number;
+    totalSessions: number;
+    totalEngaged: number;
+    byEngine: Array<{
+      engine: string;
+      sessions: number;
+      engagedSessions: number;
+      sources: string[];
+    }>;
+    aiInquiries: number;
+    architectureCtaClicks: number;
+    formSubmitted: number;
+    note: string;
+  };
   conversionFunnel?: {
     inquiries: number;
     qualifiedOpportunities: number;
@@ -400,6 +415,75 @@ export default function AdminGrowthTelemetryPage() {
                 : 'openportfolio.co.uk · Copilot / Bing'
             }
           />
+        </section>
+
+        <section style={{ marginBottom: 32 }}>
+          <h2
+            style={{
+              fontSize: 13,
+              letterSpacing: '0.1em',
+              textTransform: 'uppercase',
+              color: 'var(--accent-warm)',
+              fontFamily: 'ui-monospace, monospace',
+              marginBottom: 8,
+            }}
+          >
+            AEO referrals · ChatGPT / Perplexity / Claude / Gemini / Copilot
+          </h2>
+          <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12, maxWidth: 720 }}>
+            {data?.aeoReferrals?.note ||
+              'GA4 answer-engine referrers → sessions and Open AI-attributed inquiries. No raw GA4 dump required.'}
+          </p>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+              gap: 12,
+              marginBottom: 12,
+            }}
+          >
+            <PinCard
+              label="AEO sessions (28d)"
+              value={data?.aeoReferrals ? String(Math.round(data.aeoReferrals.totalSessions)) : '—'}
+              hint={
+                data?.aeoReferrals
+                  ? `${Math.round(data.aeoReferrals.totalEngaged)} engaged`
+                  : 'Needs GA4'
+              }
+            />
+            {(data?.aeoReferrals?.byEngine ?? []).map((row) => (
+              <PinCard
+                key={row.engine}
+                label={row.engine}
+                value={String(Math.round(row.sessions))}
+                hint={`${Math.round(row.engagedSessions)} engaged`}
+              />
+            ))}
+            <PinCard
+              label="AI → Open inquiries"
+              value={data?.aeoReferrals ? String(data.aeoReferrals.aiInquiries) : '—'}
+              hint="Firestore attributionChannel=ai"
+            />
+            <PinCard
+              label="Architecture CTA"
+              value={data?.aeoReferrals ? String(data.aeoReferrals.architectureCtaClicks) : '—'}
+              hint="architecture_cta_click"
+            />
+            <PinCard
+              label="Form submitted (GA4)"
+              value={data?.aeoReferrals ? String(data.aeoReferrals.formSubmitted) : '—'}
+              hint="homepage_form_submitted"
+            />
+          </div>
+          {!data?.ga4 ? (
+            <p style={{ fontSize: 13, color: 'var(--text-muted)', fontFamily: 'ui-monospace, monospace' }}>
+              AEO pin waiting on GA4 (growth SA Viewer on property 501238770).
+            </p>
+          ) : data.aeoReferrals && data.aeoReferrals.totalSessions === 0 ? (
+            <p style={{ fontSize: 13, color: 'var(--text-muted)', fontFamily: 'ui-monospace, monospace' }}>
+              No answer-engine referrers in top GA4 sources this window (or zero AI traffic).
+            </p>
+          ) : null}
         </section>
 
         <section style={{ marginBottom: 32 }}>

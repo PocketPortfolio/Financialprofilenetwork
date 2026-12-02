@@ -12,6 +12,7 @@ import {
 } from '@/lib/telemetry/gsc-client';
 import { fetchStripePaidKeysPin } from '@/lib/telemetry/stripe-paid-keys';
 import { fetchBingTelemetry } from '@/lib/telemetry/bing-webmaster-client';
+import { buildAeoReferralsPin } from '@/lib/telemetry/aeo-referrals';
 import { getOpenPortfolioConversionFunnel } from '@/lib/open-portfolio/contact-leads-firestore';
 
 export const dynamic = 'force-dynamic';
@@ -116,6 +117,16 @@ export async function GET(request: NextRequest) {
   const gaArchitectureCta =
     gaEvents?.find((e) => e.eventName === 'architecture_cta_click')?.eventCount ?? 0;
   const openPillarClicks = gscOpen?.totals?.clicks ?? 0;
+  const aiInquiries = Number(
+    (conversionFunnel as { byChannel?: Record<string, number> }).byChannel?.ai ?? 0,
+  );
+  const aeoReferrals = buildAeoReferralsPin({
+    windowDays: 28,
+    sources: ga4?.sources ?? [],
+    aiInquiries,
+    architectureCtaClicks: gaArchitectureCta,
+    formSubmitted: gaFormSubmitted,
+  });
 
   const body = {
     generatedAt: new Date().toISOString(),
@@ -133,6 +144,7 @@ export async function GET(request: NextRequest) {
     openPageMix,
     ga4,
     bing,
+    aeoReferrals,
     conversionFunnel: {
       ...conversionFunnel,
       openSerpClicks: openPillarClicks,

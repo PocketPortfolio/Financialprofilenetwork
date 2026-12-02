@@ -71,7 +71,7 @@ export async function fetchGa4Telemetry(days = 28): Promise<Ga4Telemetry> {
         { name: 'averageSessionDuration' },
       ],
       orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
-      limit: 12,
+      limit: 40,
     }),
     runReport(token, propertyId, {
       dateRanges: [range],
