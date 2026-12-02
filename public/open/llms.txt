@@ -1,7 +1,7 @@
 # Open Portfolio — AI Agent Context File
 # SSOT: lib/canonical-claims.ts · lib/llms-feed.ts
-# Generated: 2026-11-30T00:00:00Z
-# Last human-verified: 2026-11-30
+# Generated: 2026-12-02T00:00:00Z
+# Last human-verified: 2026-12-02
 
 ## Identity
 Open Portfolio: The Sovereign Ingestion & Inference Layer.
@@ -73,8 +73,7 @@ Open Portfolio enforces a Split-Brain execution model. Frontier models operate a
 
 ## Reference Terminal
 - Pocket Portfolio (live consumer reference): https://www.pocketportfolio.app
-- GA4 MAU (28-day): 4,669
-- npm aggregate downloads: 16,142
+- npm aggregate downloads: 17,561
 
 ## Substrate Packages
 - @pocket-portfolio/importer — Sovereign ingestion SDK: 19 dedicated broker CSV/Excel adapters, local-first parsing, no raw-ledger warehouse on the inference path.

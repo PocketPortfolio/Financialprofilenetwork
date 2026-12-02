@@ -11,7 +11,10 @@ on:
       - 'lib/canonical-claims.ts'
       - 'app/press/**'
       - 'public/llms.txt'
+      - 'public/open/llms.txt'
+      - 'lib/llms-feed.ts'
       - 'scripts/build-llms-txt.ts'
+      - 'scripts/verify-aeo-ssot.ts'
       - 'scripts/validate-press-jsonld.mjs'
       - 'scripts/tsconfig.build.json'
       - 'tests/unit/canonical-claims.spec.ts'
@@ -22,7 +25,10 @@ on:
       - 'lib/canonical-claims.ts'
       - 'app/press/**'
       - 'public/llms.txt'
+      - 'public/open/llms.txt'
+      - 'lib/llms-feed.ts'
       - 'scripts/build-llms-txt.ts'
+      - 'scripts/verify-aeo-ssot.ts'
       - 'scripts/validate-press-jsonld.mjs'
       - 'scripts/tsconfig.build.json'
       - 'tests/unit/canonical-claims.spec.ts'
@@ -71,6 +77,21 @@ jobs:
             echo "::error::public/llms.txt or public/open/llms.txt is stale. Run 'npm run build:llms' locally and commit the result."
             exit 1
           fi
+
+  aeo-ssot-gate:
+    name: A3 verify:aeo-ssot (drift + 30d honesty)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20.x'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: verify:aeo-ssot
+        run: npm run verify:aeo-ssot
 
   press-jsonld:
     name: /press JSON-LD validation

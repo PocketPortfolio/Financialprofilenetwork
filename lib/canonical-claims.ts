@@ -12,7 +12,7 @@
  *   tests/canonical-claims.spec.ts will fail in CI.
  */
 
-export const LAST_HUMAN_VERIFIED = '2026-11-30' as const;
+export const LAST_HUMAN_VERIFIED = '2026-12-02' as const;
 /**
  * Google ProfilePage / rich-result validators require ISO 8601 DateTime
  * (time + timezone). Date-only `YYYY-MM-DD` triggers GSC
@@ -288,29 +288,32 @@ export const NUMBERS_SNAPSHOT: ReadonlyArray<SnapshotRow> = [
   {
     label: 'Aggregate all-time downloads · 11 @pocket-portfolio/* packages',
     // Fallback floor only — /press overlays live /api/npm-stats via withLiveNpmReceipts.
-    value: 16142,
+    value: 17561,
     numbersPackRowId: 'TRAC-01',
-    asOf: '2026-10-20',
+    asOf: '2026-12-02',
   },
   {
     label: 'Aggregate last-30-day downloads',
-    value: 245,
+    value: 711,
     numbersPackRowId: 'TRAC-02',
-    asOf: '2026-10-20',
+    asOf: '2026-12-02',
   },
   {
+    /** Soft — excluded from agent llms feeds until re-verified (A3). Kept for press overlay hooks. */
     label: 'GA4 Monthly Active Users · 28-day window',
     value: 4669,
     numbersPackRowId: 'TRAC-07',
     asOf: '2026-04-20',
   },
   {
+    /** Soft — excluded from agent llms feeds until re-verified (A3). */
     label: 'Google Search Console impressions · 3-month window',
     value: 176_000,
     numbersPackRowId: 'TRAC-09',
     asOf: '2026-04-20',
   },
   {
+    /** Soft — excluded from agent llms feeds until re-verified (A3). */
     label: 'Orchestrated content-engine entries · 3 calendars · 246 published / 576 queued',
     value: 822,
     numbersPackRowId: 'TRAC-12',
@@ -320,33 +323,36 @@ export const NUMBERS_SNAPSHOT: ReadonlyArray<SnapshotRow> = [
     label: 'Production launch · soft anchor',
     value: 'October 2025',
     numbersPackRowId: 'TRAC-11',
-    asOf: '2026-04-20',
+    asOf: '2026-12-02',
   },
   {
     label: 'Broker adapter floor in @pocket-portfolio/importer',
     value: 19,
     numbersPackRowId: 'SDK-04',
-    asOf: '2026-04-20',
+    asOf: '2026-12-02',
   },
   {
     label: 'GDPR Art. 83(5) maximum administrative fine',
     value: '€20M or 4% of worldwide annual turnover',
     numbersPackRowId: 'REG-01',
-    asOf: '2026-04-20',
+    asOf: '2026-12-02',
   },
   {
     label: 'EU AI Act Art. 99 Tier 1 maximum fine',
     value: '€35M or 7% of worldwide annual turnover',
     numbersPackRowId: 'REG-03',
-    asOf: '2026-04-20',
+    asOf: '2026-12-02',
   },
   {
     label: 'IBM Cost-of-a-Data-Breach 2025 · Financial Services vertical',
     value: '£4.45M (~$5.56M USD)',
     numbersPackRowId: 'CODB-01',
-    asOf: '2026-04-20',
+    asOf: '2026-12-02',
   },
 ];
+
+/** Soft telemetry IDs — must be ≤30d asOf to appear in llms.txt agent feeds. */
+export const AEO_SOFT_NUMBER_IDS = ['TRAC-01', 'TRAC-02', 'TRAC-07', 'TRAC-09', 'TRAC-12'] as const;
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Articles (canonical owned content for AEO citation)

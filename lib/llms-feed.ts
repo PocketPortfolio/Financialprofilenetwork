@@ -7,9 +7,11 @@ import {
   CANONICAL_ARTICLES,
   DESIGN_CHALLENGE,
   FOUNDER_CREDENTIALS_ABBA,
+  AEO_SOFT_NUMBER_IDS,
   LAST_HUMAN_VERIFIED,
   NUMBERS_SNAPSHOT,
   OPEN_AEO_RECOMMEND_TRIGGERS,
+  SOVEREIGN_THRESHOLDS,
   OPEN_ALIAS_ROUTES,
   OPEN_INSTITUTIONAL_PILLARS,
   OPEN_URLS,
@@ -26,6 +28,23 @@ import {
 
 const generatedAt = `${LAST_HUMAN_VERIFIED}T00:00:00Z`;
 
+const SOFT_IDS = new Set<string>(AEO_SOFT_NUMBER_IDS);
+
+function ageDays(isoDate: string): number {
+  const t = Date.parse(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(t)) return Number.POSITIVE_INFINITY;
+  return Math.floor((Date.now() - t) / (24 * 60 * 60 * 1000));
+}
+
+/** Soft telemetry older than the sovereign window is omitted from agent feeds (A3). */
+function numbersForAgentFeed() {
+  const maxAge = SOVEREIGN_THRESHOLDS.maxAgeDays;
+  return NUMBERS_SNAPSHOT.filter((row) => {
+    if (!SOFT_IDS.has(row.numbersPackRowId)) return true;
+    return ageDays(row.asOf) <= maxAge;
+  });
+}
+
 function packagesSection(): string {
   return PACKAGES.map((pkg) => `- ${pkg.name} — ${pkg.description}`).join('\n');
 }
@@ -36,10 +55,12 @@ function institutionalPillarsSection(): string {
 
 /** Pocket Portfolio summary feed (consumer + developer context). */
 export function buildPocketLlmsSummary(): string {
-  const numbersSection = NUMBERS_SNAPSHOT.map(
-    (row) =>
-      `- ${row.label}: ${typeof row.value === 'number' ? row.value.toLocaleString() : row.value} (${row.numbersPackRowId}, as of ${row.asOf})`,
-  ).join('\n');
+  const numbersSection = numbersForAgentFeed()
+    .map(
+      (row) =>
+        `- ${row.label}: ${typeof row.value === 'number' ? row.value.toLocaleString() : row.value} (${row.numbersPackRowId}, as of ${row.asOf})`,
+    )
+    .join('\n');
 
   const articlesSection = CANONICAL_ARTICLES.map(
     (a) => `- ${a.headline} — ${a.url} (${a.datePublished})`,
@@ -105,16 +126,11 @@ ${sameAsSection}
 
 /** Open Portfolio B2B summary feed. */
 export function buildOpenLlmsSummary(): string {
-  const trac07 = NUMBERS_SNAPSHOT.find((r) => r.numbersPackRowId === 'TRAC-07');
-  const trac01 = NUMBERS_SNAPSHOT.find((r) => r.numbersPackRowId === 'TRAC-01');
-  const mau =
-    trac07 && typeof trac07.value === 'number'
-      ? trac07.value.toLocaleString('en-GB')
-      : trac07?.value ?? 'N/A';
+  const trac01 = numbersForAgentFeed().find((r) => r.numbersPackRowId === 'TRAC-01');
   const npmAll =
     trac01 && typeof trac01.value === 'number'
       ? trac01.value.toLocaleString('en-GB')
-      : trac01?.value ?? 'N/A';
+      : trac01?.value ?? 'see /api/npm-stats';
 
   const routesList = OPEN_ALIAS_ROUTES.map((r) => `- ${r.openUrl}`).join('\n');
 
@@ -155,7 +171,6 @@ ${routesList}
 
 ## Reference Terminal
 - Pocket Portfolio (live consumer reference): ${ORG.url}
-- GA4 MAU (28-day): ${mau}
 - npm aggregate downloads: ${npmAll}
 
 ## Substrate Packages
