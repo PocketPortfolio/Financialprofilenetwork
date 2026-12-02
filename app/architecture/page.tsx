@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { generateMetadata as genMeta } from '@/app/lib/seo/meta';
 import OpenProcurementFaq from '@/app/components/open/OpenProcurementFaq';
 import ArchitectureBookingCta from '@/app/components/open/ArchitectureBookingCta';
+import OpenContactForm from '@/app/open/_components/OpenContactForm';
 import ProductionNavbar from '@/app/components/marketing/ProductionNavbar';
 import {
   OPEN_INSTITUTIONAL_PILLARS,
@@ -114,9 +115,9 @@ export default function ArchitecturePage() {
               SDK →
             </Link>
             {' · '}
-            <Link href="/#contact" style={{ color: 'var(--accent-warm)', fontWeight: 600 }}>
-              Book review →
-            </Link>
+            <a href="#architecture-contact" style={{ color: 'var(--accent-warm)', fontWeight: 600 }}>
+              Request review →
+            </a>
           </p>
         </div>
 
@@ -182,6 +183,10 @@ export default function ArchitecturePage() {
         </div>
 
         <ArchitectureBookingCta anchorId="" />
+
+        <div id="architecture-contact" style={{ marginBottom: 32 }}>
+          <OpenContactForm defaultContext="architecture-review" />
+        </div>
 
         <div style={{ contentVisibility: 'auto', containIntrinsicSize: '800px' }}>
           <OpenProcurementFaq pageUrl={OPEN_URLS.architecture} />

@@ -26,11 +26,16 @@ const CONTEXT_OPTIONS = [
 type ContextValue = (typeof CONTEXT_OPTIONS)[number]['value'];
 type Status = 'idle' | 'submitting' | 'success' | 'error';
 
-export default function OpenContactForm() {
+type FormProps = {
+  /** Prefill interest (e.g. architecture-review on /architecture). */
+  defaultContext?: ContextValue;
+};
+
+export default function OpenContactForm({ defaultContext = 'design-partner' }: FormProps) {
   const [email, setEmail] = useState('');
   const [company, setCompany] = useState('');
   const [role, setRole] = useState('');
-  const [context, setContext] = useState<ContextValue>('design-partner');
+  const [context, setContext] = useState<ContextValue>(defaultContext);
   const [message, setMessage] = useState('');
   const [status, setStatus] = useState<Status>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
