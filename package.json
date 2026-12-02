@@ -309,7 +309,7 @@
     "source-map-js": ">=1.2.2",
     "next": "15.5.29",
     "cross-spawn": "7.1.0",
-    "minimatch": "11.0.8"
+    "minimatch": "11.0.7"
   },
   "engines": {
     "node": ">=20.0.0",
