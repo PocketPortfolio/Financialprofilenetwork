@@ -148,6 +148,8 @@ export async function promoteAfterHitlApproval(
 
   // Integrity: Approve must clear the Security board for this package, not only merge.
   // GitHub cannot PATCH state=fixed; we verify the pin on main then dismiss lagging alerts.
+  let boardOk = true;
+  let boardError: string | undefined;
   try {
     const { reconcileDependabotAlertsAfterPromote } = await import('./github-api');
     const board = await reconcileDependabotAlertsAfterPromote({
@@ -162,21 +164,80 @@ export async function promoteAfterHitlApproval(
       left_open: board.left_open,
       installed_pin: board.installed_pin,
     });
-    if (!board.ok && promoted) {
+    if (!board.ok) {
+      boardOk = false;
+      boardError = `dependabot_board_incomplete:${board.left_open
+        .map((x) => `${x.number}:${x.detail}`)
+        .join('|')
+        .slice(0, 180)}`;
       await appendTrace(state.trace_id, {
         event: 'dependabot_board_incomplete',
-        detail: 'pin_or_dismiss_failed_after_promote',
+        detail: boardError,
         left_open: board.left_open,
       });
+      if (promoted) {
+        await transitionStage(incidentId, ['PROMOTED'], {
+          stage: 'PROMOTED',
+          error: boardError,
+        });
+      }
     }
   } catch (e) {
+    boardOk = false;
+    boardError = e instanceof Error ? e.message.slice(0, 180) : 'reconcile_failed';
     await appendTrace(state.trace_id, {
       event: 'dependabot_board_reconcile_exception',
-      detail: e instanceof Error ? e.message.slice(0, 180) : 'reconcile_failed',
+      detail: boardError,
     });
   }
 
+  // Close same-package ENG_PATCH siblings — one Approve clears the package family.
+  if (boardOk && promoted?.package) {
+    try {
+      const { getFirestore } = await import('firebase-admin/firestore');
+      const snap = await getFirestore()
+        .collection('security_remediation_incidents')
+        .where('stage', '==', 'ENG_PATCH')
+        .get();
+      const pkg = promoted.package.toLowerCase();
+      let siblingClosed = 0;
+      for (const doc of snap.docs) {
+        const sib = doc.data() as SecurityRemediationState;
+        if (sib.source_event === 'synthetic_dry_run') continue;
+        if ((sib.package || '').toLowerCase() !== pkg) continue;
+        if (sib.incident_id === promoted.incident_id) continue;
+        await transitionStage(sib.incident_id, ['ENG_PATCH'], {
+          stage: 'PROMOTED',
+          hitl_status: 'APPROVED',
+          error: null,
+          patch_commit_sha: promoted.patch_commit_sha,
+          patch_branch: promoted.patch_branch,
+          ci_gates: promoted.ci_gates,
+        });
+        siblingClosed += 1;
+      }
+      await appendTrace(state.trace_id, {
+        event: 'package_siblings_closed_after_promote',
+        package: promoted.package,
+        closed: siblingClosed,
+      });
+    } catch (e) {
+      await appendTrace(state.trace_id, {
+        event: 'package_siblings_close_failed',
+        detail: e instanceof Error ? e.message.slice(0, 180) : 'sibling_close_failed',
+      });
+    }
+  }
+
   await maybeSmokeProduction(state);
+
+  if (!boardOk) {
+    return {
+      ok: false,
+      state: (await getIncident(incidentId)) || promoted,
+      error: boardError || 'dependabot_board_incomplete',
+    };
+  }
 
   return { ok: true, state: promoted };
 }
