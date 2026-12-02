@@ -107,7 +107,14 @@ export async function runVerifySecurityGate(opts?: {
         timeout,
         maxBuffer: 8 * 1024 * 1024,
         shell: process.platform === 'win32',
-        env: { ...process.env, CI: '1' },
+        env: {
+          ...process.env,
+          CI: '1',
+          HOME: join(cwd, '.home'),
+          USERPROFILE: join(cwd, '.home'),
+          npm_config_cache: join(cwd, '.npm-cache'),
+          npm_config_ignore_scripts: 'true',
+        },
       }
     );
     return {
@@ -178,7 +185,14 @@ export async function runVerifySecurityGateAtSha(opts: {
         timeout: opts.timeoutMs ? Math.floor(opts.timeoutMs * 0.55) : 150_000,
         maxBuffer: 8 * 1024 * 1024,
         shell: process.platform === 'win32',
-        env: { ...process.env, CI: '1', npm_config_ignore_scripts: 'true' },
+        env: {
+          ...process.env,
+          CI: '1',
+          HOME: join(work, '.home'),
+          USERPROFILE: join(work, '.home'),
+          npm_config_cache: join(work, '.npm-cache'),
+          npm_config_ignore_scripts: 'true',
+        },
       }
     );
 

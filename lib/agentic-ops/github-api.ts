@@ -94,29 +94,67 @@ async function ensureBranchFromMain(
   return { ok: true, baseSha: head || sha, detail: 'branch_ready' };
 }
 
+function patchedFromAlert(alert: Record<string, unknown>): string | null {
+  const vuln = (alert.security_vulnerability ?? {}) as Record<string, unknown>;
+  const first = (vuln.first_patched_version ?? {}) as Record<string, unknown>;
+  if (first.identifier) return String(first.identifier);
+  const adv = (alert.security_advisory ?? {}) as Record<string, unknown>;
+  const vulns = (adv.vulnerabilities ?? []) as Array<Record<string, unknown>>;
+  for (const v of vulns) {
+    const fp = (v.first_patched_version ?? {}) as Record<string, unknown>;
+    if (fp.identifier) return String(fp.identifier);
+  }
+  return null;
+}
+
 async function resolveFirstPatchedVersion(
   cfg: { token: string; owner: string; repo: string },
   incidentId: string,
   packageName?: string
 ): Promise<string | null> {
   const res = await gh(
-    `/repos/${cfg.owner}/${cfg.repo}/dependabot/alerts?state=open&per_page=50`,
+    `/repos/${cfg.owner}/${cfg.repo}/dependabot/alerts?state=open&per_page=100`,
     { token: cfg.token }
   );
   if (!res.ok) return null;
   const data = (await res.json()) as Array<Record<string, unknown>>;
+
+  let packageFallback: string | null = null;
   for (const alert of data) {
     const adv = (alert.security_advisory ?? {}) as Record<string, unknown>;
     const ghsa = String(adv.ghsa_id ?? '');
-    if (ghsa !== incidentId) continue;
     const dep = (alert.dependency ?? {}) as Record<string, unknown>;
     const pkg = (dep.package ?? {}) as Record<string, unknown>;
-    if (packageName && pkg.name && String(pkg.name) !== packageName) continue;
-    const vuln = (alert.security_vulnerability ?? {}) as Record<string, unknown>;
-    const first = (vuln.first_patched_version ?? {}) as Record<string, unknown>;
-    if (first.identifier) return String(first.identifier);
+    const pkgName = pkg.name ? String(pkg.name) : undefined;
+    const patched = patchedFromAlert(alert);
+    if (!patched) continue;
+
+    if (ghsa === incidentId && (!packageName || pkgName === packageName)) {
+      return patched;
+    }
+    // Fallback: strongest known patch for this package across open alerts
+    if (packageName && pkgName === packageName) {
+      if (!packageFallback || patched.localeCompare(packageFallback, undefined, { numeric: true }) > 0) {
+        packageFallback = patched;
+      }
+    }
   }
-  return null;
+  return packageFallback;
+}
+
+/** Force npm cache/home into the work dir — Vercel sandbox has no writable $HOME. */
+function npmSandboxEnv(workDir: string): NodeJS.ProcessEnv {
+  const home = join(workDir, '.home');
+  return {
+    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    npm_config_cache: join(workDir, '.npm-cache'),
+    npm_config_userconfig: join(workDir, '.npmrc'),
+    npm_config_ignore_scripts: 'true',
+    npm_config_update_notifier: 'false',
+    CI: '1',
+  };
 }
 
 async function fetchFileContent(
@@ -289,7 +327,7 @@ async function commitDependencyBump(opts: {
         timeout: 90_000,
         maxBuffer: 8 * 1024 * 1024,
         shell: process.platform === 'win32',
-        env: { ...process.env, npm_config_ignore_scripts: 'true' },
+        env: npmSandboxEnv(work),
       }
     );
 

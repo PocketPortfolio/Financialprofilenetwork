@@ -1,20 +1,20 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
+import { randomUUID } from 'crypto';
 import {
   normalizeGitHubSecurityPayload,
   verifyGitHubWebhookSignature,
 } from '@/lib/agentic-ops/github-webhook';
-import { ingestAndStartPipeline } from '@/lib/agentic-ops/pipeline';
+import { runTriageStage } from '@/lib/agentic-ops/pipeline';
+import { ingestIncidentIdempotent } from '@/lib/agentic-ops/state-ledger';
+import { createInitialState } from '@/lib/agentic-ops/types';
 
 export const runtime = 'nodejs';
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 /**
- * GitHub security webhook ingest (H2: verify + write INGESTED + 202 in <500ms).
- * Configure in GitHub → Settings → Webhooks:
- *   Payload URL: https://www.pocketportfolio.app/api/agentic-ops/github-webhook
- *   Content type: application/json
- *   Secret: GITHUB_WEBHOOK_SECRET
- *   Events: Dependabot alerts, Code scanning alerts, Secret scanning alerts
+ * GitHub security webhook ingest (H2): verify + write INGESTED + 202 fast.
+ * Eng patch / npm MUST NOT run in-request — Vercel sandbox + flood = 500s.
+ * Triage continues via after().
  */
 export async function POST(request: Request) {
   const started = Date.now();
@@ -32,7 +32,6 @@ export async function POST(request: Request) {
   const eventName = request.headers.get('x-github-event');
   const deliveryId = request.headers.get('x-github-delivery');
 
-  // deployment_status is handled by a dedicated route
   if (eventName === 'deployment_status' || eventName === 'ping') {
     return NextResponse.json(
       { ok: true, ignored: eventName, ms: Date.now() - started },
@@ -61,18 +60,31 @@ export async function POST(request: Request) {
     );
   }
 
-  // Kick pipeline without awaiting full triage/email when possible — still await ingest for idempotency
-  const resultPromise = ingestAndStartPipeline({
+  const trace_id = randomUUID();
+  const initial = createInitialState({
     incident_id: normalized.incident_id,
     source_event: normalized.source_event,
     severity: normalized.severity,
     package: normalized.package,
     advisory_url: normalized.advisory_url,
     github_delivery_id: deliveryId,
+    trace_id,
   });
 
-  // Prefer returning quickly; if Firestore is slow we still await ingest (correctness > theatre)
-  const { state, duplicate } = await resultPromise;
+  const { state, duplicate } = await ingestIncidentIdempotent({
+    deliveryId,
+    state: initial,
+  });
+
+  if (!duplicate && state.stage === 'INGESTED') {
+    after(async () => {
+      try {
+        await runTriageStage(state.incident_id);
+      } catch (e) {
+        console.error('[agentic-ops/github-webhook] triage_after_failed', e);
+      }
+    });
+  }
 
   return NextResponse.json(
     {
