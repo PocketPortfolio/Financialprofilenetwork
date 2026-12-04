@@ -1876,7 +1876,7 @@
     "date": "2026-12-03",
     "title": "Streaming Large Financial Datasets: Techniques and Trade-offs",
     "slug": "streaming-large-financial-datasets-techniques-and-trade-offs",
-    "status": "pending",
+    "status": "published",
     "pillar": "technical",
     "keywords": [
       "json",
@@ -1886,7 +1886,8 @@
       "developer tools"
     ],
     "category": "deep-dive",
-    "scheduledTime": "09:00"
+    "scheduledTime": "09:00",
+    "publishedAt": "2026-12-04T12:55:20.920Z"
   },
   {
     "id": "week-49-post-1",
