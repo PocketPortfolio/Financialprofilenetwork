@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import matter from 'gray-matter';
 import OpenAI from 'openai';
+import { resolveOpenAIImageModel } from '@/lib/openai-image-model';
 
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const openai = OPENAI_API_KEY ? new OpenAI({ apiKey: OPENAI_API_KEY }) : null;
@@ -234,7 +235,7 @@ Learn how to set up [Google Drive Sync](/features/google-drive-sync) and turn yo
 
 /**
  * Generate image using OpenAI GPT Image model.
- * Defaults to gpt-image-1-mini; override via OPENAI_IMAGE_MODEL env var.
+ * Defaults to gpt-image-2.6-flare; override via OPENAI_IMAGE_MODEL env var.
  */
 async function generateImage(title: string, slug: string, pillar: string): Promise<string | null> {
   if (!openai) {
@@ -245,11 +246,7 @@ async function generateImage(title: string, slug: string, pillar: string): Promi
   try {
     const imagePrompt = `Abstract FinTech data visualization, isometric, dark mode, orange (#f59e0b) and slate grey (#475569) palette, minimalist, 8k resolution. No text. Theme: ${title}. Professional, modern, technical aesthetic. Pillar: ${pillar}.`;
 
-    const imageModel = (process.env.OPENAI_IMAGE_MODEL ?? 'gpt-image-1-mini') as
-      | 'gpt-image-2'
-      | 'gpt-image-1.5'
-      | 'gpt-image-1'
-      | 'gpt-image-1-mini';
+    const imageModel = resolveOpenAIImageModel();
 
     console.log(`🎨 Generating image for: ${slug} (model: ${imageModel})`);
     const imageResponse = await openai.images.generate({

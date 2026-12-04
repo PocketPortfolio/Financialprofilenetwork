@@ -1,7 +1,7 @@
 /**
  * Autonomous Blog Post Generation Script
  * Uses OpenAI GPT-4 for content and OpenAI GPT Image models for images
- * (defaults to gpt-image-1-mini, overridable via OPENAI_IMAGE_MODEL env var).
+ * (defaults to gpt-image-2.6-flare, overridable via OPENAI_IMAGE_MODEL env var).
  * Runs via cron/GitHub Actions to generate scheduled posts.
  */
 
@@ -13,6 +13,7 @@ import { serialize } from 'next-mdx-remote/serialize';
 import remarkGfm from 'remark-gfm';
 import { fetchRelevantVideo } from './video-fetcher';
 import { sanitizeMdxBodyAfterFrontmatter } from '@/lib/mdx-sanitize-body';
+import { resolveOpenAIImageModel } from '@/lib/openai-image-model';
 
 // Load .env.local if it exists
 const envFiles = ['.env.local', '.env'];
@@ -689,15 +690,9 @@ pillar: "${post.pillar}"
       ? `Academic research visualization, data charts and graphs, professional blue (#3b82f6) and grey (#64748b) palette, minimalist, 8k resolution. Absolutely no text, no letters, no words, no numbers, no labels, no typography. Pure abstract visual elements only: geometric shapes, data charts, graphs, pie charts, bar graphs, stacked blocks, connecting lines. Theme: ${post.title}. Scholarly, analytical, research-focused aesthetic.`
       : `Abstract FinTech data visualization, isometric, dark mode, orange (#f59e0b) and slate grey (#475569) palette, minimalist, 8k resolution. Absolutely no text, no letters, no words, no numbers, no labels, no typography. Pure abstract visual elements only: geometric shapes, data charts, graphs, pie charts, bar graphs, stacked blocks, connecting lines. Theme: ${post.title}. Professional, modern, technical aesthetic.`;
     
-    // OpenAI deprecated dall-e-3 on 2026-05-12. Default to gpt-image-1-mini
-    // (cost-optimized successor); set OPENAI_IMAGE_MODEL=gpt-image-2 for flagship.
-    // GPT image models return base64 inline, removing the legacy URL-download
-    // failure mode (no more 60-min URL expiry).
-    const imageModel = (process.env.OPENAI_IMAGE_MODEL ?? 'gpt-image-1-mini') as
-      | 'gpt-image-2'
-      | 'gpt-image-1.5'
-      | 'gpt-image-1'
-      | 'gpt-image-1-mini';
+    // Image models return base64 inline (no URL fetch). Default Flare after
+    // gpt-image-1-mini shutdown 2026-12-01; override via OPENAI_IMAGE_MODEL.
+    const imageModel = resolveOpenAIImageModel();
 
     console.log(`🎨 Generating image for: ${post.slug} (model: ${imageModel})`);
     let imageBuffer: Buffer | null = null;

@@ -1,12 +1,13 @@
 /**
  * Generate Specific Image for Blog Post
  * Generates an image for a specific post using OpenAI GPT Image models.
- * Defaults to gpt-image-1-mini; override via OPENAI_IMAGE_MODEL env var.
+ * Defaults to gpt-image-2.6-flare; override via OPENAI_IMAGE_MODEL env var.
  */
 
 import fs from 'fs';
 import path from 'path';
 import OpenAI from 'openai';
+import { resolveOpenAIImageModel } from '@/lib/openai-image-model';
 
 // Load .env.local if it exists
 const envFiles = ['.env.local', '.env'];
@@ -63,11 +64,7 @@ async function generateImage(title: string, imagePath: string, pillar: string = 
   try {
     const imagePrompt = `Abstract FinTech data visualization, isometric, dark mode, orange (#f59e0b) and slate grey (#475569) palette, minimalist, 8k resolution. Absolutely no text, no letters, no words, no numbers, no labels, no typography. Pure abstract visual elements only: geometric shapes, data charts, graphs, pie charts, bar graphs, stacked blocks, connecting lines. Theme: ${title}. Professional, modern, technical aesthetic. Pillar: ${pillar}.`;
 
-    const imageModel = (process.env.OPENAI_IMAGE_MODEL ?? 'gpt-image-1-mini') as
-      | 'gpt-image-2'
-      | 'gpt-image-1.5'
-      | 'gpt-image-1'
-      | 'gpt-image-1-mini';
+    const imageModel = resolveOpenAIImageModel();
 
     console.log(`🎨 Generating image: ${imagePath}`);
     console.log(`   Theme:  ${title}`);

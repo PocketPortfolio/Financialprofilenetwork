@@ -9,6 +9,7 @@ import OpenAI from 'openai';
 import matter from 'gray-matter';
 import { escapeAngleBracketsInProse, hasUnescapedAngleBracketsBeforeDigits } from '@/lib/mdx-escape';
 import { sanitizeMdxBodyAfterFrontmatter } from '@/lib/mdx-sanitize-body';
+import { resolveOpenAIImageModel } from '@/lib/openai-image-model';
 
 async function fetchRelevantVideo(topic: string, keywords: string[]): Promise<{ videoId: string; title: string; channelTitle: string } | null> {
   const key = process.env.YOUTUBE_API_KEY;
@@ -242,14 +243,9 @@ export async function generatePostForCron(post: BlogPost): Promise<{ mdxContent:
       ? `Academic data viz, blue/grey, charts, no text. Theme: ${post.title}.`
       : `Abstract FinTech viz, orange/slate, charts, no text. Theme: ${post.title}.`;
 
-  // OpenAI deprecated dall-e-3 on 2026-05-12. Default to gpt-image-1-mini
-  // (cost-optimized successor); set OPENAI_IMAGE_MODEL=gpt-image-2 for
-  // flagship quality. GPT image models return base64 inline (no URL fetch).
-  const imageModel = (process.env.OPENAI_IMAGE_MODEL ?? 'gpt-image-1-mini') as
-    | 'gpt-image-2'
-    | 'gpt-image-1.5'
-    | 'gpt-image-1'
-    | 'gpt-image-1-mini';
+  // Image models return base64 inline (no URL fetch). Default Flare after
+  // gpt-image-1-mini shutdown 2026-12-01; override via OPENAI_IMAGE_MODEL.
+  const imageModel = resolveOpenAIImageModel();
 
   const imageRes = await openai.images.generate({
     model: imageModel,

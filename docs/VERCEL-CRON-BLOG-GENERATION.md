@@ -15,7 +15,8 @@ Add these to **Vercel Project Settings → Environment Variables** (Production):
 
 | Variable | Description |
 |----------|-------------|
-| `OPENAI_API_KEY` | OpenAI API key (for GPT-4 + DALL-E 3) |
+| `OPENAI_API_KEY` | OpenAI API key (GPT-4o content + GPT Image hero art) |
+| `OPENAI_IMAGE_MODEL` | Optional. Default `gpt-image-2.6-flare` (post–Dec 1 2026; `gpt-image-1-mini` shut down). Use `gpt-image-2.6-sunburst` for edit-precision. |
 | `GITHUB_TOKEN` | GitHub Personal Access Token with `repo` scope (to push files) |
 | `CRON_SECRET` | Secret to verify cron requests (Vercel sets this automatically for crons) |
 | `VERCEL_DEPLOY_HOOK_URL` | **Recommended when GitHub → Vercel deploy is broken.** Deploy Hook URL so the cron can trigger a production deploy after pushing. Create in Vercel → Project → Settings → Git → Deploy Hooks. |
