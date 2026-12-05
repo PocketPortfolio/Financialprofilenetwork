@@ -25,6 +25,10 @@ export type SovereignPillarProps = {
   title: string;
   subtitle: string;
   body: string[];
+  /** Buyer-vocabulary H2 sections rendered after the body. */
+  sections?: ReadonlyArray<{ heading: string; paragraphs: readonly string[] }>;
+  /** Overrides the "Honest comparison" H2 when buyers search a specific comparison. */
+  comparisonHeading?: string;
   ctaHref: string;
   ctaLabel: string;
   breadcrumbLabel: string;
@@ -73,6 +77,8 @@ export default function SovereignPillarArticle(props: SovereignPillarProps) {
     title,
     subtitle,
     body,
+    sections,
+    comparisonHeading = 'Honest comparison',
     ctaHref,
     ctaLabel,
     breadcrumbLabel,
@@ -178,10 +184,26 @@ export default function SovereignPillarArticle(props: SovereignPillarProps) {
           ))}
         </article>
 
+        {sections?.map((s) => (
+          <section key={s.heading} style={{ marginTop: 32 }}>
+            <h2 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text)', marginBottom: 12 }}>
+              {s.heading}
+            </h2>
+            {s.paragraphs.map((para) => (
+              <p
+                key={para.slice(0, 48)}
+                style={{ fontSize: 16, color: 'var(--text-secondary)', lineHeight: 1.7, margin: '0 0 14px' }}
+              >
+                {para}
+              </p>
+            ))}
+          </section>
+        ))}
+
         {aeo?.comparisonRows && aeo.comparisonRows.length > 0 && (
           <section style={{ marginTop: 36 }}>
             <h2 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text)', marginBottom: 14 }}>
-              Honest comparison
+              {comparisonHeading}
             </h2>
             <div style={{ overflowX: 'auto' }}>
               <table

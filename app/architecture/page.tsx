@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { generateMetadata as genMeta } from '@/app/lib/seo/meta';
 import OpenProcurementFaq from '@/app/components/open/OpenProcurementFaq';
 import ArchitectureBookingCta from '@/app/components/open/ArchitectureBookingCta';
+import OpenBuyerDiligence from '@/app/components/open/OpenBuyerDiligence';
 import OpenContactForm from '@/app/open/_components/OpenContactForm';
 import ProductionNavbar from '@/app/components/marketing/ProductionNavbar';
 import {
@@ -13,9 +14,9 @@ import {
 } from '@/lib/canonical-claims';
 
 export const metadata: Metadata = genMeta({
-  title: 'Run AI on Wealth Data Without a Client-Ledger Warehouse',
+  title: 'Private AI for Wealth Managers: ZDR vs Single-Tenant VPC vs Edge',
   description:
-    'Keep login and client storage. Edge ingestion builds a small approved summary for the model — book a 30-minute architecture review with Open Portfolio.',
+    'Run AI on client portfolio data without moving it out of your perimeter. Compare ZDR APIs, single-tenant VPC and edge context compilation; diligence questions for Consumer Duty, UK GDPR, FINMA and revFADP.',
   path: '/architecture',
 });
 
@@ -36,9 +37,9 @@ const definedTermLd = {
 const techArticleLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
-  headline: 'Run AI on wealth data without a client-ledger warehouse',
+  headline: 'Private AI for wealth managers: ZDR vs single-tenant VPC vs edge context compilation',
   description:
-    'How Open Portfolio supplies edge ingestion and a stateless hop while the buyer keeps IdP and ledger storage. Book a 30-minute architecture review.',
+    'How to run AI over client portfolio data while the firm keeps IdP and ledger storage: deployment patterns compared, plus diligence questions for risk and DPO teams.',
   author: {
     '@type': 'Organization',
     name: SURFACE_ORG.open.name,
@@ -88,11 +89,13 @@ export default function ArchitecturePage() {
               marginBottom: '12px',
             }}
           >
-            Run AI on wealth data without a client-ledger warehouse
+            Private AI for wealth managers without moving client data out of your perimeter
           </h1>
           <p style={{ fontSize: '17px', color: 'var(--text-secondary)', margin: 0 }}>
-            Keep login and client storage. Edge ingestion builds a small approved summary for the model.
-            Written for CTO / CISO diligence — not multi-custodian RIA “open architecture” shopping.
+            How to run AI over client portfolio data without a vendor-held copy: compare zero data retention
+            (ZDR) APIs, single-tenant VPC SaaS, and edge context compilation — where you keep login and client
+            storage, and the model sees only a small approved summary. Written for CTO, CISO, and DPO diligence
+            (no client-ledger warehouse on the inference path).
           </p>
         </header>
 
@@ -120,6 +123,8 @@ export default function ArchitecturePage() {
             </a>
           </p>
         </div>
+
+        <OpenBuyerDiligence />
 
         <div
           style={{

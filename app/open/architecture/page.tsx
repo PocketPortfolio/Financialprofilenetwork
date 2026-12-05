@@ -4,14 +4,17 @@ import { openPageSocial } from '../shared-metadata';
 
 export { default } from '../../architecture/page';
 
+const TITLE = 'Private AI for Wealth Managers: ZDR vs Single-Tenant VPC vs Edge | Open Portfolio';
+const DESCRIPTION =
+  'Run AI on client portfolio data without moving it out of your perimeter. Compare ZDR APIs, single-tenant VPC and edge context compilation; diligence questions for Consumer Duty, UK GDPR, FINMA and revFADP.';
+
 export const metadata: Metadata = {
-  title: 'Run AI on Wealth Data Without a Client-Ledger Warehouse | Open Portfolio',
-  description:
-    'Keep login and client storage. Edge ingestion builds a small approved summary for the model — book a 30-minute architecture review.',
+  title: { absolute: TITLE },
+  description: DESCRIPTION,
   alternates: { canonical: OPEN_URLS.architecture },
   ...openPageSocial({
-    title: 'Run AI on Wealth Data Without a Client-Ledger Warehouse | Open Portfolio',
-    description: 'Keep IdP and ledger storage. Edge ingestion to bounded inference — book a 30-minute architecture review.',
+    title: TITLE,
+    description: DESCRIPTION,
     url: OPEN_URLS.architecture,
     type: 'article',
   }),

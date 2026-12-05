@@ -10,9 +10,10 @@ export const siteConfig = {
    * Pocketfolio.com) in title, description, OG, or keywords — those tokens train
    * Google to show us for collision queries.
    */
-  title: 'Pocket Portfolio | Local-First Tracker & Sign In',
+  title:
+    'Pocket Portfolio | Local-First Portfolio Tracker with an AI Analyst: Broker CSV Import, No Open Banking',
   description:
-    'Pocket Portfolio (pocketportfolio.app) — local-first portfolio tracker. Sign in with Google or Microsoft. Import broker CSVs (IBKR, Ghostfolio, Trading 212) in-browser. No central warehouse of your raw ledger. Optional Google Drive or OneDrive Sovereign Sync you control.',
+    'Pocket Portfolio (pocketportfolio.app) — web-first, local-first portfolio tracker with Pocket Analyst. Import broker CSVs (Trading 212, IBKR, Freetrade, Ghostfolio) for ISA, SIPP and GIA holdings without open banking. Sign in with Google or Microsoft; optional Google Drive or OneDrive sync you control.',
   url: 'https://www.pocketportfolio.app',
   ogImage:
     'https://www.pocketportfolio.app/api/og?title=Pocket%20Portfolio&description=Local-First%20Portfolio%20Tracker%20(100%25%20Private)&v=7',
@@ -104,7 +105,8 @@ export function generateMetadata(options: MetadataOptions = {}) {
   const ogImage = image || siteConfig.ogImage;
 
   return {
-    title: pageTitle,
+    // absolute: root layout template is "%s | Pocket Portfolio"; getTitle already appends "· Pocket Portfolio".
+    title: { absolute: pageTitle },
     description: pageDescription,
     keywords: siteConfig.keywords,
     authors: [{ name: 'Pocket Portfolio Team' }],

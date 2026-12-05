@@ -28,6 +28,15 @@ export default function AiInWealthManagementPage() {
         'CTO and CISO diligence should separate three questions: (1) what is ingested and where, (2) what crosses the inference hop, and (3) what is retained after the response. Architecture pages and design-partner briefs exist so those answers are inspectable — not promised as certification theatre.',
         'Use this pillar when evaluating generative use cases for portfolio commentary, exception triage, or operator assistants. Pair it with DORA / EU AI Act framing and the edge-vs-warehouse comparison before booking a diligence call.',
       ]}
+      sections={[
+        {
+          heading: 'Private AI for client portfolio data: ZDR, single-tenant VPC, or edge?',
+          paragraphs: [
+            'Most firms shortlist three deployment patterns. A zero data retention (ZDR) API promises the model provider keeps nothing, but every prompt still carries whatever advisers put in it. Single-tenant VPC SaaS isolates you from other customers, but the vendor still operates a copy of client ledgers. Edge context compilation parses exports where they already sit and sends only an approved summary per request.',
+            'Risk, DPO, and compliance teams will test each pattern against FCA Consumer Duty evidence, UK GDPR minimization, FINMA outsourcing expectations, revFADP cross-border processing, and DORA third-party risk. The full comparison table and five vendor diligence questions are on the ZDR vs single-tenant VPC vs edge brief and the architecture page.',
+          ],
+        },
+      ]}
       ctaHref="/#contact"
       ctaLabel="Book a 30-minute architecture review"
       procurementFaqIndices={[0, 1, 5]}
@@ -37,7 +46,7 @@ export default function AiInWealthManagementPage() {
         limitation:
           'Does not eliminate DPIA, DORA, or EU AI Act obligations; does not claim SOC 2 certification or zero-leakage guarantees.',
         sourceReceipt: '@pocket-portfolio/importer (MIT) · /architecture · /llms.txt',
-        lastReviewed: '2026-09-21',
+        lastReviewed: '2026-12-05',
         comparisonRows: [
           {
             approach: 'BYOC inference boundary (Open Portfolio)',
@@ -58,7 +67,8 @@ export default function AiInWealthManagementPage() {
         siblingLinks: [
           { href: '/learn/ai-for-financial-advisors', label: 'AI for financial advisors' },
           { href: '/learn/dora-eu-ai-act-wealth', label: 'DORA & EU AI Act' },
-          { href: '/learn/edge-ingestion-vs-warehouse', label: 'Edge vs warehouse' },
+          { href: '/learn/edge-ingestion-vs-warehouse', label: 'ZDR vs single-tenant VPC vs edge' },
+          { href: '/architecture', label: 'Private AI architecture & diligence checklist' },
         ],
       }}
     />

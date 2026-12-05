@@ -19,20 +19,13 @@ function LandingVariantGateInner() {
   return <ControlLandingWithTelemetry />;
 }
 
-function LandingVariantFallback() {
-  return (
-    <div
-      className="brand-surface"
-      style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-      aria-busy
-      aria-label="Loading"
-    />
-  );
-}
-
+/**
+ * useSearchParams bails the gate out of SSR, so the fallback is what crawlers and
+ * answer engines receive. It must be the standing retail page, not a spinner.
+ */
 export default function LandingVariantGate() {
   return (
-    <Suspense fallback={<LandingVariantFallback />}>
+    <Suspense fallback={<RetailLandingPage />}>
       <LandingVariantGateInner />
     </Suspense>
   );

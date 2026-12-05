@@ -25,7 +25,7 @@ describe('landing retail freeze', () => {
 
   test('retail copy keeps the approved privacy line and drops the redlines', () => {
     expect(RETAIL_LANDING_COPY.hero.headline).toBe(
-      'Master your wealth across your brokers, in one secure place.',
+      'Local-first portfolio tracker with an AI analyst: import broker CSVs, no open banking.',
     );
     expect(RETAIL_LANDING_COPY.hero.privacyBand).toBe(APPROVED_PRIVACY);
     expect(RETAIL_LANDING_COPY.hero.rails.map((row) => row.label)).toEqual([

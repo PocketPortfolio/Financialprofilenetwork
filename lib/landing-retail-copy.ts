@@ -5,9 +5,9 @@
 
 export const RETAIL_LANDING_COPY = {
   hero: {
-    headline: 'Master your wealth across your brokers, in one secure place.',
+    headline: 'Local-first portfolio tracker with an AI analyst: import broker CSVs, no open banking.',
     subhead:
-      'See your entire wealth in one place. Drag, drop, and understand your risk.',
+      'A web-first tracker that runs in your browser — no install. Combine ISA, SIPP, and GIA holdings across brokers from CSV exports, without linking bank logins. Pocket Analyst answers allocation, risk, and performance questions from a summary of your portfolio — not your raw statements.',
     /**
      * Brand lock line — domain-only. Never name competitor spellings here;
      * those tokens are match signals for pocketfolio-class SERPs.
