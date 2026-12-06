@@ -95,7 +95,8 @@ export async function GET(request: Request) {
     .sort((a, b) => {
       const rank = (s: string) =>
         s === 'critical' ? 3 : s === 'high' ? 2 : s === 'moderate' ? 1 : 0;
-      const stall = (e: string | null) => (isServerlessNpmStallError(e) ? 1 : 0);
+      const stall = (e: string | null | undefined) =>
+        isServerlessNpmStallError(e ?? null) ? 1 : 0;
       return stall(b.error) - stall(a.error) || rank(b.severity) - rank(a.severity);
     })
     .slice(0, 1);
