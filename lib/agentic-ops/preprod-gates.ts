@@ -1,6 +1,6 @@
 import { execFile } from 'child_process';
 import { mkdirSync } from 'fs';
-import { mkdtemp, rm } from 'fs/promises';
+import { mkdtemp, rm, readdir, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { promisify } from 'util';
@@ -13,6 +13,50 @@ function ensureSandboxHome(root: string): { home: string; cache: string } {
   mkdirSync(home, { recursive: true });
   mkdirSync(cache, { recursive: true });
   return { home, cache };
+}
+
+async function extractGithubTarball(opts: {
+  owner: string;
+  repo: string;
+  token: string;
+  sha: string;
+  work: string;
+}): Promise<{ ok: true; cwd: string } | { ok: false; detail: string }> {
+  const zipRes = await fetch(
+    `https://api.github.com/repos/${opts.owner}/${opts.repo}/tarball/${opts.sha}`,
+    {
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Bearer ${opts.token}`,
+        'x-github-api-version': '2022-11-28',
+        'user-agent': 'pocket-portfolio-agentic-ops',
+      },
+      redirect: 'follow',
+    }
+  );
+  if (!zipRes.ok) return { ok: false, detail: `tarball_${zipRes.status}` };
+  const buf = Buffer.from(await zipRes.arrayBuffer());
+  const tarPath = join(opts.work, 'src.tgz');
+  await writeFile(tarPath, buf);
+
+  try {
+    await execFileAsync('tar', ['-xzf', tarPath, '-C', opts.work], {
+      timeout: 60_000,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+  } catch (e) {
+    return {
+      ok: false,
+      detail: e instanceof Error ? `tar_extract:${e.message.slice(0, 120)}` : 'tar_extract_failed',
+    };
+  }
+
+  const entries = (await readdir(opts.work)).filter((s) => s !== 'src.tgz');
+  const rootName =
+    entries.find((e) => e.toLowerCase().includes(opts.sha.slice(0, 7).toLowerCase())) ||
+    entries[0];
+  if (!rootName) return { ok: false, detail: 'tarball_extract_empty' };
+  return { ok: true, cwd: join(opts.work, rootName) };
 }
 
 const execFileAsync = promisify(execFile);
@@ -167,23 +211,45 @@ export async function runVerifySecurityGateAtSha(opts: {
   }
 
   const work = await mkdtemp(join(tmpdir(), 'agentic-ops-gate-'));
-  const cwd = join(work, 'src');
   try {
-    await execFileAsync('git', ['init', cwd], { timeout: 30_000 });
-    const remote = `https://x-access-token:${opts.token}@github.com/${opts.owner}/${opts.repo}.git`;
-    await execFileAsync('git', ['remote', 'add', 'origin', remote], {
-      cwd,
-      timeout: 30_000,
+    // Vercel serverless often has no `git` binary — prefer GitHub tarball extract.
+    let cwd: string | null = null;
+    const tarball = await extractGithubTarball({
+      owner: opts.owner,
+      repo: opts.repo,
+      token: opts.token,
+      sha: opts.sha,
+      work,
     });
-    await execFileAsync('git', ['fetch', '--depth', '1', 'origin', opts.sha], {
-      cwd,
-      timeout: 120_000,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-    });
-    await execFileAsync('git', ['checkout', '--force', 'FETCH_HEAD'], {
-      cwd,
-      timeout: 30_000,
-    });
+    if (tarball.ok) {
+      cwd = tarball.cwd;
+    } else {
+      // Fallback: git sparse fetch when available (local/dev).
+      const gitCwd = join(work, 'src');
+      try {
+        await execFileAsync('git', ['init', gitCwd], { timeout: 30_000 });
+        const remote = `https://x-access-token:${opts.token}@github.com/${opts.owner}/${opts.repo}.git`;
+        await execFileAsync('git', ['remote', 'add', 'origin', remote], {
+          cwd: gitCwd,
+          timeout: 30_000,
+        });
+        await execFileAsync('git', ['fetch', '--depth', '1', 'origin', opts.sha], {
+          cwd: gitCwd,
+          timeout: 120_000,
+          env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+        });
+        await execFileAsync('git', ['checkout', '--force', 'FETCH_HEAD'], {
+          cwd: gitCwd,
+          timeout: 30_000,
+        });
+        cwd = gitCwd;
+      } catch (e) {
+        return {
+          ok: false,
+          detail: `gate_checkout_failed:${tarball.detail}:${e instanceof Error ? e.message.slice(0, 100) : 'git_fail'}`,
+        };
+      }
+    }
 
     await execFileAsync(
       process.platform === 'win32' ? 'npm.cmd' : 'npm',

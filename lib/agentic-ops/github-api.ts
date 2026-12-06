@@ -409,12 +409,40 @@ export async function maybeOpenSecurityBranch(
         resetToMain = true;
       } else if ((cmp.ahead_by ?? 0) > 0 && (cmp.behind_by ?? 0) === 0) {
         const sha = await getBranchHeadSha(state.patch_branch);
+        // Only short-circuit when tip already meets package-wide MAX target.
+        // (dompurify 3.4.18 ahead blocked upgrade to 3.5.0 → HITL never for high GHSA)
+        const tipPkg = sha ? await fetchFileContent(cfg, 'package.json', sha) : null;
+        let tipPin: string | null = null;
+        if (tipPkg) {
+          try {
+            const parsed = JSON.parse(tipPkg.content) as PkgJson;
+            const raw =
+              parsed.overrides?.[packageName] ||
+              parsed.dependencies?.[packageName] ||
+              parsed.devDependencies?.[packageName];
+            tipPin = typeof raw === 'string' ? raw.replace(/^[=^~>=<\s]+/, '').trim() : null;
+          } catch {
+            tipPin = null;
+          }
+        }
+        if (tipPin && pinSatisfiesFirstPatched(tipPin, targetVersion)) {
+          await appendTrace(state.trace_id, {
+            event: 'eng_patch_already_ahead',
+            ahead_by: cmp.ahead_by,
+            sha,
+            pin: tipPin,
+            target: targetVersion,
+          });
+          return { ok: true, detail: 'already_ahead', commitSha: sha ?? undefined };
+        }
         await appendTrace(state.trace_id, {
-          event: 'eng_patch_already_ahead',
+          event: 'eng_patch_ahead_but_under_pinned',
           ahead_by: cmp.ahead_by,
           sha,
+          pin: tipPin,
+          target: targetVersion,
         });
-        return { ok: true, detail: 'already_ahead', commitSha: sha ?? undefined };
+        // Fall through — commitDependencyBump will raise pin to MAX.
       }
     }
 
