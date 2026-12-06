@@ -25,15 +25,23 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  // Cron is the Eng-patch + gate worker (webhook must not npm on Vercel).
+  // Cron is the Eng-patch worker (webhook must not npm on Vercel).
   process.env.AGENTIC_OPS_FORCE_INLINE_PATCH = '1';
-  if (!process.env.AGENTIC_OPS_INLINE_GATE) {
+  // Prefer Vercel Preview wake when token is present — inline gate + multi-pkg npm
+  // caused FUNCTION_INVOCATION_TIMEOUT (504) and blocked HITL.
+  const hasVercelToken = Boolean(
+    process.env.VERCEL_TOKEN?.trim() || process.env.AGENTIC_OPS_VERCEL_TOKEN?.trim()
+  );
+  if (hasVercelToken) {
+    delete process.env.AGENTIC_OPS_INLINE_GATE;
+  } else if (!process.env.AGENTIC_OPS_INLINE_GATE) {
     process.env.AGENTIC_OPS_INLINE_GATE = '1';
   }
 
   const alerts = await pollOpenDependabotAlerts();
   const results: Array<{ incident_id: string; status: string }> = [];
 
+  // Ingest only — do not run full triage+patch for every new alert in this request.
   for (const alert of alerts) {
     const existing = await getIncident(alert.incident_id);
     if (existing && existing.stage !== 'FAILED') {
@@ -54,11 +62,12 @@ export async function GET(request: Request) {
     });
   }
 
-  // One incident per package per tick; serverless stalls first (never leave ENOENT parked).
+  // HARD LIMIT: one package per cron tick (npm alone can burn most of 300s).
   const stuckAll = await listIncidentsByStage('ENG_PATCH', 50);
   const byPkg = new Map<string, (typeof stuckAll)[number]>();
   for (const incident of stuckAll) {
     if (incident.source_event === 'synthetic_dry_run') continue;
+    if (String(incident.error || '').startsWith('superseded_by:')) continue;
     const pkg = (incident.package || incident.incident_id).toLowerCase();
     const prev = byPkg.get(pkg);
     if (!prev) {
@@ -71,12 +80,25 @@ export async function GET(request: Request) {
       byPkg.set(pkg, incident);
       continue;
     }
-    // Prefer an incident that already has a patch SHA (faster path to HITL)
+    const rank = (s: string) =>
+      s === 'critical' ? 3 : s === 'high' ? 2 : s === 'moderate' ? 1 : 0;
+    if (rank(incident.severity) > rank(prev.severity)) {
+      byPkg.set(pkg, incident);
+      continue;
+    }
     if (!prev.patch_commit_sha && incident.patch_commit_sha) {
       byPkg.set(pkg, incident);
     }
   }
-  const stuck = [...byPkg.values()];
+
+  const stuck = [...byPkg.values()]
+    .sort((a, b) => {
+      const rank = (s: string) =>
+        s === 'critical' ? 3 : s === 'high' ? 2 : s === 'moderate' ? 1 : 0;
+      const stall = (e: string | null) => (isServerlessNpmStallError(e) ? 1 : 0);
+      return stall(b.error) - stall(a.error) || rank(b.severity) - rank(a.severity);
+    })
+    .slice(0, 1);
 
   const redrives: Array<{ incident_id: string; detail: string; stage?: string }> = [];
   const superseded: Array<{ incident_id: string; by: string }> = [];
@@ -132,5 +154,7 @@ export async function GET(request: Request) {
     results,
     redrives,
     superseded,
+    tick_limit: 1,
+    vercel_preview_path: hasVercelToken,
   });
 }
