@@ -113,10 +113,11 @@ export async function requestVercelPreviewDeployment(opts: {
   const cfg = vercelConfig();
   if (!cfg) return { ok: false, status: 'NO_TOKEN', detail: 'vercel_token_missing' };
 
+  // Omit `target` for Preview — Vercel rejects `target: "preview"`
+  // (allowed: production | staging | custom env id). No target = Preview.
   const body: Record<string, unknown> = {
     name: cfg.projectName,
     project: cfg.projectId || cfg.projectName,
-    target: 'preview',
     gitSource: {
       type: 'github',
       ref: opts.branch,

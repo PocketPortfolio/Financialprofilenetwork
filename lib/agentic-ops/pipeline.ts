@@ -213,7 +213,13 @@ export async function advanceEngPatchWithPreprodEvidence(
       detail: preview.detail,
       attempts,
     });
-    if (attempts >= 2) {
+    // API create misconfig / transient 4xx — keep ENG_PATCH so next cron / deployment_status can wake.
+    // Do not FAILED on create_deployment_400 (invalid target) or similar client errors.
+    const soft =
+      /create_deployment_4\d\d|bad_request|vercel_token_missing|no_deployment_for_branch/i.test(
+        preview.detail
+      );
+    if (!soft && attempts >= 2) {
       return transitionStage(state.incident_id, ['ENG_PATCH'], {
         stage: 'FAILED',
         patch_attempts: attempts,
@@ -231,7 +237,9 @@ export async function advanceEngPatchWithPreprodEvidence(
     return transitionStage(state.incident_id, ['ENG_PATCH'], {
       stage: 'ENG_PATCH',
       patch_attempts: attempts,
-      error: `preview_building_or_failed:${preview.detail}`,
+      error: soft
+        ? `preview_wait_git:${preview.detail.slice(0, 120)}`
+        : `preview_building_or_failed:${preview.detail}`,
     });
   }
 
