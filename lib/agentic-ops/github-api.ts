@@ -10,6 +10,7 @@ import {
   isServerlessNpmStallError,
   pinSatisfiesFirstPatched,
   selectTargetPatchedVersion,
+  shouldShortCircuitAlreadyAhead,
 } from './eval-integrity';
 
 const execFileAsync = promisify(execFile);
@@ -425,7 +426,7 @@ export async function maybeOpenSecurityBranch(
             tipPin = null;
           }
         }
-        if (tipPin && pinSatisfiesFirstPatched(tipPin, targetVersion)) {
+        if (shouldShortCircuitAlreadyAhead(tipPin, targetVersion)) {
           await appendTrace(state.trace_id, {
             event: 'eng_patch_already_ahead',
             ahead_by: cmp.ahead_by,

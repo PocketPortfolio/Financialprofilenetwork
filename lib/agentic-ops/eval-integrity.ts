@@ -56,9 +56,38 @@ export function isServerlessNpmStallError(error: string | null | undefined): boo
     e.includes('sbx_user') ||
     e.includes("mkdir '/home/") ||
     e.includes('awaiting_cron_eng_patch') ||
-    e.includes('enoent') && e.includes('npm') ||
-    e.includes('eng_patch:command failed') && e.includes('enoent')
+    (e.includes('enoent') && e.includes('npm')) ||
+    (e.includes('eng_patch:command failed') && e.includes('enoent'))
   );
+}
+
+/**
+ * Pre-HITL wake path dead — Preview may be Ready but CEO never gets email.
+ * Dompurify 2026-12-06: vercel_token_missing + spawn git ENOENT + ignored deployment_status.
+ */
+export function isHitlWakeStallError(error: string | null | undefined): boolean {
+  if (!error) return false;
+  const e = error.toLowerCase();
+  return (
+    isServerlessNpmStallError(error) ||
+    e.includes('spawn git enoent') ||
+    e.includes('gate_checkout_failed') ||
+    e.includes('vercel_token_missing') ||
+    e.includes('security_gate:spawn git') ||
+    e.includes('preprod_waiting') ||
+    e.includes('preview_building')
+  );
+}
+
+/**
+ * Ahead sec/* may short-circuit Eng only when tip pin already meets package-wide MAX.
+ * Under-pin (dompurify 3.4.18 while MAX is 3.5.0) must fall through and bump.
+ */
+export function shouldShortCircuitAlreadyAhead(
+  tipPin: string | null | undefined,
+  targetVersion: string | null | undefined
+): boolean {
+  return pinSatisfiesFirstPatched(tipPin, targetVersion);
 }
 
 /** Evidence that must exist before HITL — stamp paths are defects. */

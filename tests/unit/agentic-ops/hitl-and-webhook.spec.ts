@@ -190,6 +190,32 @@ describe('eval-integrity (harness paradox lessons)', () => {
     expect(pinSatisfiesFirstPatched('11.0.8', '11.0.8')).toBe(true);
     expect(pinSatisfiesFirstPatched(null, '8.0.0')).toBe(false);
   });
+
+  it('refuses already_ahead short-circuit when tip under-pins MAX (dompurify lesson)', async () => {
+    const { shouldShortCircuitAlreadyAhead, isHitlWakeStallError } = await import(
+      '@/lib/agentic-ops/eval-integrity'
+    );
+    expect(shouldShortCircuitAlreadyAhead('3.4.18', '3.5.0')).toBe(false);
+    expect(shouldShortCircuitAlreadyAhead('3.5.0', '3.5.0')).toBe(true);
+    expect(isHitlWakeStallError('security_gate:spawn git ENOENT')).toBe(true);
+    expect(isHitlWakeStallError('preview_request vercel_token_missing')).toBe(true);
+    expect(isHitlWakeStallError('diff_scope_violations:foo')).toBe(false);
+  });
+
+  it('security webhook source must wake deployment_status for sec/* (not ignore)', async () => {
+    const { readFileSync } = await import('fs');
+    const { join } = await import('path');
+    const src = readFileSync(
+      join(process.cwd(), 'app/api/agentic-ops/github-webhook/route.ts'),
+      'utf8'
+    );
+    expect(src).toContain("eventName === 'deployment_status'");
+    expect(src).toContain('onPreviewDeploymentStatus');
+    // Regression: never silently ignore deployment_status again
+    expect(src).not.toMatch(
+      /deployment_status \|\| eventName === 'ping'[\s\S]*ignored: eventName/
+    );
+  });
 });
 
 describe('preprod gates', () => {
