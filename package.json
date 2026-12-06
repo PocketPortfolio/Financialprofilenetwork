@@ -308,7 +308,7 @@
     "@vitest/mocker": "4.1.12",
     "source-map-js": ">=1.2.2",
     "next": "15.5.29",
-    "cross-spawn": "7.1.0",
+    "cross-spawn": "7.1.1",
     "minimatch": "11.0.8"
   },
   "engines": {
