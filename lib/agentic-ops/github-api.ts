@@ -732,6 +732,65 @@ export function getGithubRepoConfig(): { token: string; owner: string; repo: str
   return githubConfig();
 }
 
+/** Vercel→GitHub deployments often set `ref` to the commit SHA, not `sec/*`. */
+export function looksLikeGitSha(ref: string): boolean {
+  return /^[0-9a-f]{7,40}$/i.test(ref.trim());
+}
+
+/**
+ * Contract: Preview Ready must wake HITL immediately.
+ * Resolve the sec/* branch when deployment.ref is a SHA (observed 2026-12-06).
+ */
+export async function resolveSecBranchForPreviewWake(opts: {
+  ref: string;
+  sha?: string;
+  environment?: string;
+}): Promise<{ branch: string | null; detail: string }> {
+  const cleaned = String(opts.ref || '')
+    .replace(/^refs\/heads\//, '')
+    .trim();
+  if (cleaned.startsWith('sec/')) {
+    return { branch: cleaned, detail: 'ref_branch' };
+  }
+
+  const env = String(opts.environment || '');
+  const envMatch = env.match(/sec\/[A-Za-z0-9._/-]+/);
+  if (envMatch?.[0]?.startsWith('sec/')) {
+    return { branch: envMatch[0], detail: 'environment_branch' };
+  }
+
+  const sha = (opts.sha || (looksLikeGitSha(cleaned) ? cleaned : '')).trim();
+  if (!sha) {
+    return { branch: null, detail: 'no_sha_to_resolve' };
+  }
+
+  const cfg = githubConfig();
+  if (!cfg) return { branch: null, detail: 'github_token_missing' };
+
+  const branchesRes = await gh(
+    `/repos/${cfg.owner}/${cfg.repo}/commits/${sha}/branches-where-head`,
+    { token: cfg.token }
+  );
+  if (branchesRes.ok) {
+    const branches = (await branchesRes.json()) as Array<{ name?: string }>;
+    const sec = branches.map((b) => String(b.name || '')).find((n) => n.startsWith('sec/'));
+    if (sec) return { branch: sec, detail: 'branches_where_head' };
+  }
+
+  const pullsRes = await gh(`/repos/${cfg.owner}/${cfg.repo}/commits/${sha}/pulls`, {
+    token: cfg.token,
+  });
+  if (pullsRes.ok) {
+    const pulls = (await pullsRes.json()) as Array<{ head?: { ref?: string } }>;
+    const sec = pulls
+      .map((p) => String(p.head?.ref || ''))
+      .find((n) => n.startsWith('sec/'));
+    if (sec) return { branch: sec, detail: 'commit_pulls' };
+  }
+
+  return { branch: null, detail: 'sec_branch_unresolved' };
+}
+
 /** Changed paths for main...branch (CISO diff allowlist input). */
 export async function getBranchChangedPaths(branch: string): Promise<string[]> {
   const cfg = githubConfig();

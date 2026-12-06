@@ -275,11 +275,27 @@ describe('eval-integrity (harness paradox lessons)', () => {
       'utf8'
     );
     expect(src).toContain("eventName === 'deployment_status'");
-    expect(src).toContain('onPreviewDeploymentStatus');
+    expect(src).toContain('wakeHitlFromDeploymentStatusPayload');
     // Regression: never silently ignore deployment_status again
     expect(src).not.toMatch(
       /deployment_status \|\| eventName === 'ping'[\s\S]*ignored: eventName/
     );
+  });
+
+  it('Preview Ready wake resolves sec/* when deployment.ref is a commit SHA', async () => {
+    const { looksLikeGitSha } = await import('@/lib/agentic-ops/github-api');
+    const { readFileSync } = await import('fs');
+    const { join } = await import('path');
+    // Real Vercel→GitHub shape (engine.io 2026-12-06): ref === sha, environment === Preview
+    expect(looksLikeGitSha('fadda40236a70acf3935ab5d985f2c5574841433')).toBe(true);
+    expect(looksLikeGitSha('sec/ghsa-c8pq-854x-25q2')).toBe(false);
+    const wake = readFileSync(
+      join(process.cwd(), 'lib/agentic-ops/deployment-status-wake.ts'),
+      'utf8'
+    );
+    const api = readFileSync(join(process.cwd(), 'lib/agentic-ops/github-api.ts'), 'utf8');
+    expect(wake).toContain('resolveSecBranchForPreviewWake');
+    expect(api).toContain('branches-where-head');
   });
 });
 

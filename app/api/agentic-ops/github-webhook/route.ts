@@ -39,52 +39,30 @@ export async function POST(request: Request) {
     );
   }
 
-  // Preview Ready must wake HITL — do not drop deployment_status on the security webhook URL.
-  // (Dedicated /deployment-status route remains; many repos only wire one webhook endpoint.)
+  // Preview Ready must wake HITL immediately (contract) — never wait for cron.
+  // Vercel often sets deployment.ref to the commit SHA; resolve sec/* before wake.
   if (eventName === 'deployment_status') {
-    const { onPreviewDeploymentStatus } = await import('@/lib/agentic-ops/pipeline');
     let payload: Record<string, unknown>;
     try {
       payload = JSON.parse(rawBody) as Record<string, unknown>;
     } catch {
       return NextResponse.json({ error: 'invalid_json' }, { status: 400 });
     }
-    const deployment = (payload.deployment ?? payload) as Record<string, unknown>;
-    const deploymentStatus = (payload.deployment_status ?? payload) as Record<string, unknown>;
-    const state = String(deploymentStatus.state ?? payload.state ?? '').toLowerCase();
-    if (!['success', 'error', 'failure'].includes(state)) {
-      return NextResponse.json({ ok: true, ignored: state, ms: Date.now() - started }, { status: 202 });
-    }
-    const ref = String(deployment.ref ?? payload.ref ?? '');
-    const branch = ref.replace(/^refs\/heads\//, '');
-    if (!branch.startsWith('sec/')) {
-      return NextResponse.json(
-        { ok: true, ignored: 'non_sec_branch', ms: Date.now() - started },
-        { status: 202 }
-      );
-    }
-    const sha = String(deployment.sha ?? payload.sha ?? '');
-    const deploymentPayload = (deployment.payload ?? {}) as Record<string, unknown>;
-    const url = String(
-      deploymentStatus.environment_url ?? deploymentPayload.url ?? payload.url ?? ''
-    );
-    const deploymentId = String(deployment.id ?? deploymentStatus.id ?? sha);
     after(async () => {
       try {
-        await onPreviewDeploymentStatus({
-          branch,
-          sha,
-          deploymentId,
-          url: url || `https://www.pocketportfolio.app/api/health`,
-          state: state as 'success' | 'error' | 'failure',
-          evidence: state === 'success' ? 'vercel_preview' : undefined,
-        });
+        const { wakeHitlFromDeploymentStatusPayload } = await import(
+          '@/lib/agentic-ops/deployment-status-wake'
+        );
+        const woken = await wakeHitlFromDeploymentStatusPayload(payload);
+        if (woken.ignored) {
+          console.warn('[agentic-ops/github-webhook] deployment_status_ignored', woken);
+        }
       } catch (e) {
         console.error('[agentic-ops/github-webhook] deployment_status_wake_failed', e);
       }
     });
     return NextResponse.json(
-      { ok: true, wake: 'deployment_status', branch, ms: Date.now() - started },
+      { ok: true, wake: 'deployment_status', ms: Date.now() - started },
       { status: 202 }
     );
   }
