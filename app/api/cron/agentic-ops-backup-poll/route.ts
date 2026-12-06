@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import { verifyVercelCron } from '@/lib/cron/verify-vercel-cron';
+import { pollOpenDependabotAlerts, redriveEngPatch } from '@/lib/agentic-ops/github-api';
 import {
-  isServerlessNpmStallError,
-  pollOpenDependabotAlerts,
-  redriveEngPatch,
-} from '@/lib/agentic-ops/github-api';
+  isServerlessNpmStallError as isStall,
+  selectNextEngPatchForCronTick,
+} from '@/lib/agentic-ops/eval-integrity';
 import {
   advanceEngPatchWithPreprodEvidence,
   ingestAndStartPipeline,
@@ -74,8 +74,8 @@ export async function GET(request: Request) {
       byPkg.set(pkg, incident);
       continue;
     }
-    const prevStall = isServerlessNpmStallError(prev.error);
-    const nextStall = isServerlessNpmStallError(incident.error);
+    const prevStall = isStall(prev.error);
+    const nextStall = isStall(incident.error);
     if (nextStall && !prevStall) {
       byPkg.set(pkg, incident);
       continue;
@@ -93,29 +93,8 @@ export async function GET(request: Request) {
 
   // Prefer packages already patched and waiting for Preview/HITL evidence before
   // starting a new npm bump (otherwise Ready previews never get re-polled).
-  const stuck = [...byPkg.values()]
-    .sort((a, b) => {
-      const waitingEvidence = (e: string | null | undefined, sha?: string | null) =>
-        sha &&
-        (String(e || '').includes('awaiting_preprod') ||
-          String(e || '').includes('preview_') ||
-          String(e || '').includes('BUILDING') ||
-          String(e || '').includes('preprod_waiting') ||
-          e == null)
-          ? 1
-          : 0;
-      const rank = (s: string) =>
-        s === 'critical' ? 3 : s === 'high' ? 2 : s === 'moderate' ? 1 : 0;
-      const stall = (e: string | null | undefined) =>
-        isServerlessNpmStallError(e ?? null) ? 1 : 0;
-      return (
-        waitingEvidence(b.error, b.patch_commit_sha) -
-          waitingEvidence(a.error, a.patch_commit_sha) ||
-        stall(b.error) - stall(a.error) ||
-        rank(b.severity) - rank(a.severity)
-      );
-    })
-    .slice(0, 1);
+  const next = selectNextEngPatchForCronTick([...byPkg.values()]);
+  const stuck = next ? [next] : [];
 
   const redrives: Array<{ incident_id: string; detail: string; stage?: string }> = [];
   const superseded: Array<{ incident_id: string; by: string }> = [];

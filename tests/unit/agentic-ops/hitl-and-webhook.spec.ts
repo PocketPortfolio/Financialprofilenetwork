@@ -199,7 +199,72 @@ describe('eval-integrity (harness paradox lessons)', () => {
     expect(shouldShortCircuitAlreadyAhead('3.5.0', '3.5.0')).toBe(true);
     expect(isHitlWakeStallError('security_gate:spawn git ENOENT')).toBe(true);
     expect(isHitlWakeStallError('preview_request vercel_token_missing')).toBe(true);
+    expect(isHitlWakeStallError('awaiting_preprod_evidence:BUILDING')).toBe(true);
     expect(isHitlWakeStallError('diff_scope_violations:foo')).toBe(false);
+  });
+
+  it('last-mile: cron prefers Ready-wait SHA over starting a new package bump', async () => {
+    const {
+      selectNextEngPatchForCronTick,
+      isLastMileHitlFalsePositive,
+      isActionsQuarantineNoiseSubject,
+    } = await import('@/lib/agentic-ops/eval-integrity');
+
+    // Real 2026-12-06 failure shape: websocket-driver BUILDING vs unpatched sibling.
+    const next = selectNextEngPatchForCronTick([
+      {
+        incident_id: 'GHSA-new-pkg',
+        package: 'cross-spawn',
+        severity: 'high',
+        error: 'awaiting_cron_eng_patch',
+        patch_commit_sha: null,
+      },
+      {
+        incident_id: 'GHSA-j7r2-xppq-m353',
+        package: 'websocket-driver',
+        severity: 'moderate',
+        error: 'awaiting_preprod_evidence:BUILDING',
+        patch_commit_sha: '0ffd2c97dd',
+      },
+    ]);
+    expect(next?.incident_id).toBe('GHSA-j7r2-xppq-m353');
+
+    expect(
+      isLastMileHitlFalsePositive({
+        stage: 'ENG_PATCH',
+        patch_commit_sha: '0ffd2c97dd',
+        error: 'awaiting_preprod_evidence:BUILDING',
+        previewReady: true,
+      })
+    ).toBe(true);
+    expect(
+      isLastMileHitlFalsePositive({
+        stage: 'HITL_AWAITING',
+        patch_commit_sha: '0ffd2c97dd',
+        previewReady: true,
+      })
+    ).toBe(false);
+
+    expect(
+      isActionsQuarantineNoiseSubject(
+        '[PocketPortfolio] PR run failed: CI/CD Pipeline - sec(websocket-driver)'
+      )
+    ).toBe(true);
+    expect(
+      isActionsQuarantineNoiseSubject(
+        '[CISO HITL · MODERATE] Ready to Deploy: websocket-driver (GHSA-j7r2-xppq-m353)'
+      )
+    ).toBe(false);
+  });
+
+  it('cron source must call selectNextEngPatchForCronTick (last-mile priority)', async () => {
+    const { readFileSync } = await import('fs');
+    const { join } = await import('path');
+    const src = readFileSync(
+      join(process.cwd(), 'app/api/cron/agentic-ops-backup-poll/route.ts'),
+      'utf8'
+    );
+    expect(src).toContain('selectNextEngPatchForCronTick');
   });
 
   it('security webhook source must wake deployment_status for sec/* (not ignore)', async () => {

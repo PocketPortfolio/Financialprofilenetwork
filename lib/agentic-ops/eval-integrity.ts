@@ -62,20 +62,118 @@ export function isServerlessNpmStallError(error: string | null | undefined): boo
 }
 
 /**
+ * Patch SHA exists; harness is waiting for Preview Ready or verify:* evidence.
+ * 2026-12-06 websocket-driver: cron left BUILDING, next tick started a new package —
+ * Ready Preview never woke HITL (last-mile false positive).
+ */
+export function isAwaitingPreprodEvidenceError(
+  error: string | null | undefined
+): boolean {
+  if (error == null) return false;
+  const e = String(error).toLowerCase();
+  return (
+    e.includes('awaiting_preprod') ||
+    e.includes('preview_building') ||
+    e.includes('preview_wait') ||
+    e.includes('preprod_waiting') ||
+    e.includes('building') ||
+    e.startsWith('preview_')
+  );
+}
+
+/**
  * Pre-HITL wake path dead — Preview may be Ready but CEO never gets email.
  * Dompurify 2026-12-06: vercel_token_missing + spawn git ENOENT + ignored deployment_status.
+ * websocket-driver 2026-12-06: awaiting_preprod_evidence:BUILDING after Ready.
  */
 export function isHitlWakeStallError(error: string | null | undefined): boolean {
   if (!error) return false;
   const e = error.toLowerCase();
   return (
     isServerlessNpmStallError(error) ||
+    isAwaitingPreprodEvidenceError(error) ||
     e.includes('spawn git enoent') ||
     e.includes('gate_checkout_failed') ||
     e.includes('vercel_token_missing') ||
-    e.includes('security_gate:spawn git') ||
-    e.includes('preprod_waiting') ||
-    e.includes('preview_building')
+    e.includes('security_gate:spawn git')
+  );
+}
+
+/** Cron candidate — enough fields to score last-mile vs new-bump. */
+export type CronEngPatchCandidate = {
+  incident_id: string;
+  package?: string | null;
+  severity: string;
+  error?: string | null;
+  patch_commit_sha?: string | null;
+};
+
+/**
+ * Higher score = must run this tick before any new npm bump.
+ * Last-mile rule: SHA + awaiting Preview/evidence beats unpatched stalls.
+ */
+export function scoreCronEngPatchPriority(c: CronEngPatchCandidate): number {
+  const waiting =
+    c.patch_commit_sha &&
+    (isAwaitingPreprodEvidenceError(c.error) || c.error == null)
+      ? 100
+      : 0;
+  const stall = isServerlessNpmStallError(c.error) ? 10 : 0;
+  const rank =
+    c.severity === 'critical'
+      ? 3
+      : c.severity === 'high'
+        ? 2
+        : c.severity === 'moderate'
+          ? 1
+          : 0;
+  return waiting + stall + rank;
+}
+
+/** One package per tick — prefer last-mile wake over starting another bump. */
+export function selectNextEngPatchForCronTick<T extends CronEngPatchCandidate>(
+  candidates: T[]
+): T | null {
+  if (!candidates.length) return null;
+  return [...candidates].sort(
+    (a, b) =>
+      scoreCronEngPatchPriority(b) - scoreCronEngPatchPriority(a) ||
+      a.incident_id.localeCompare(b.incident_id)
+  )[0];
+}
+
+/**
+ * Last-mile false positive: Vercel/UI shows Ready (or honourable gate possible)
+ * while ledger is still ENG_PATCH with a patch SHA — HITL was never dispatched.
+ * This is a harness defect, not "ops noise".
+ */
+export function isLastMileHitlFalsePositive(opts: {
+  stage: string;
+  patch_commit_sha?: string | null;
+  error?: string | null;
+  previewReady?: boolean;
+}): boolean {
+  if (opts.stage !== 'ENG_PATCH') return false;
+  if (!opts.patch_commit_sha) return false;
+  if (opts.previewReady) return true;
+  return isAwaitingPreprodEvidenceError(opts.error) || opts.error == null;
+}
+
+/**
+ * GitHub Actions red-X / billing quarantine mail is NOT a HITL signal.
+ * CEO monitors ai@ for [CISO HITL · …] only.
+ */
+export function isActionsQuarantineNoiseSubject(subject: string): boolean {
+  const s = subject.toLowerCase();
+  if (s.includes('[ciso hitl')) return false;
+  return (
+    s.includes('pr run failed') ||
+    s.includes('ci/cd pipeline') ||
+    s.includes('codeql') ||
+    s.includes('gitleaks') ||
+    s.includes('lighthouse ci') ||
+    s.includes('dependency review') ||
+    s.includes('secret scan')
   );
 }
 
