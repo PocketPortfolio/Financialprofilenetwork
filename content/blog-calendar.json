@@ -1894,7 +1894,7 @@
     "date": "2026-12-07",
     "title": "Data Portability: The Right They Don't Want You to Have",
     "slug": "data-portability-the-right-they-don-t-want-you-to-have",
-    "status": "pending",
+    "status": "published",
     "pillar": "philosophy",
     "keywords": [
       "data sovereignty",
@@ -1904,7 +1904,8 @@
       "portability:"
     ],
     "category": "deep-dive",
-    "scheduledTime": "09:00"
+    "scheduledTime": "09:00",
+    "publishedAt": "2026-12-07T09:00:38.843Z"
   },
   {
     "id": "week-49-post-2",
