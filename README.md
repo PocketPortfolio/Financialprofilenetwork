@@ -1,69 +1,83 @@
-# Pocket Portfolio
+# Financialprofilenetwork
 
-> **⚠️ Disclaimer:** Pocket Portfolio is a developer utility for data normalization. It is not a brokerage, financial advisor, or trading platform. Data stays local to your device.
+Local-first portfolio tracking and sovereign ingestion for wealth data.
 
-**The Sovereign Ingestion & Inference Layer**
+This monorepo powers two product surfaces on one Next.js App Router codebase, plus the MIT broker CSV importer:
 
-Pocket Portfolio is a modern web application for tracking investments across stocks, crypto, and FX. Import trades from any broker, visualize your portfolio in real-time, and gain insights—all while keeping your data secure and private.
+| Surface | Who it is for | Live URL |
+|---------|----------------|----------|
+| **Pocket Portfolio** | Retail investors and operators | [pocketportfolio.app](https://www.pocketportfolio.app/) |
+| **Open Portfolio** | Wealth-tech / procurement (CTO, CISO, DPO) | [openportfolio.co.uk](https://www.openportfolio.co.uk/) |
+| **`@pocket-portfolio/importer`** | Engineers embedding broker CSV → OpenBrokerCSV | [npm](https://www.npmjs.com/package/@pocket-portfolio/importer) |
 
-🌐 **Live App:** [https://www.pocketportfolio.app/](https://www.pocketportfolio.app/)
+> **Disclaimer:** Not a brokerage, financial adviser, or trading platform. Broker files are parsed in the browser. Pocket Analyst answers from a **portfolio summary**, not your raw statements. We do not claim regulatory certification (FCA, FINMA, etc.).
 
-📰 **Press / Canonical Articles:** [https://www.pocketportfolio.app/press](https://www.pocketportfolio.app/press)
+---
 
-[![CI Pipeline](https://github.com/PocketPortfolio/Financialprofilenetwork/actions/workflows/ci.yml/badge.svg)](https://github.com/PocketPortfolio/Financialprofilenetwork/actions)
-[![Lighthouse Score](https://img.shields.io/badge/Lighthouse-95%2B-success)](https://developers.google.com/web/tools/lighthouse)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+## Pocket Portfolio
 
-## ✨ Features
+**Local-first portfolio tracker with an AI analyst: import broker CSVs, no open banking.**
 
-### Core Functionality
-- **📊 CSV Import**: Auto-detect broker formats, normalize data, and handle duplicates
-- **💹 Live Prices**: Multi-provider fallback (Yahoo → Chart → Stooq) with health monitoring
-- **🔒 Privacy-First**: No PII collected, opt-in telemetry, GDPR-friendly
-- **📱 PWA**: Offline support, installable, fast performance
-- **🔐 Secure by Default**: Firebase Auth, CSP headers, least-privilege Firestore rules
+Web-first (runs in the browser — no install). Combine ISA, SIPP, and GIA holdings across brokers from CSV exports, without linking bank logins. Optional Google Drive or OneDrive sync to a folder you own.
 
-### Advanced Features
-- **Watchlists**: Track multiple symbols with real-time price updates
-- **Mock Trades**: Test strategies before committing capital
-- **CSV Rules Playground**: Debug and test CSV import rules
-- **Price Pipeline Health**: Monitor provider uptime and fallback status
-- **Export/Import**: JSON snapshots for backup and migration
+- **19 dedicated broker adapters** + Smart Import for the long tail (Trading 212, Interactive Brokers, Freetrade, Schwab, Ghostfolio, and more)
+- **Pocket Analyst** — allocation, risk, and performance questions over a bounded summary (Cloud Auto or OP-Hosted Sovereign routing)
+- **Sign-in:** Google or Microsoft (for sync and Founders Club features)
 
-## 🚀 Quick Start
+Does **not** produce UK dividend / CGT tax packs or ISA/SIPP allowance calculations.
 
-### Prerequisites
-- Node.js ≥ 18
-- npm ≥ 9
-- Firebase project (for auth & data)
+[Import guide](https://www.pocketportfolio.app/import) · [UK trackers without open banking](https://www.pocketportfolio.app/compare/uk-portfolio-trackers-without-open-banking) · [vs Wealthfolio](https://www.pocketportfolio.app/compare/wealthfolio)
 
-### Installation
+---
+
+## Open Portfolio
+
+**The Sovereign Ingestion & Inference Layer** for wealth-tech buyers.
+
+Run AI over client portfolio context while the firm keeps IdP and ledger storage — compare zero data retention (ZDR) APIs, single-tenant VPC SaaS, and edge context compilation. Diligence questions for risk and DPO teams; not compliance warranties.
+
+[Architecture & diligence](https://www.openportfolio.co.uk/architecture) · [ZDR vs VPC vs edge](https://www.openportfolio.co.uk/learn/edge-ingestion-vs-warehouse)
+
+---
+
+## Architecture (how we store data)
+
+- **Core philosophy:** local-first. The browser (IndexedDB) and optional Google Drive / OneDrive are the portfolio database.
+- **Firebase:** Auth, tier tracking, and AI quotas only — not a client-ledger warehouse.
+- **AI:** Hybrid RAG. Context is built client-side and sent statelessly to `/api/ai/chat` (Vercel AI SDK streaming).
+- **Stack:** Next.js (App Router) · Zustand · Tailwind · Framer Motion · Lucide.
+
+Canonical claims and surface copy live in [`lib/canonical-claims.ts`](lib/canonical-claims.ts).
+
+---
+
+## Quick start
+
+**Prerequisites:** Node.js ≥ 20 · npm ≥ 9
 
 ```bash
-# Clone the repository
 git clone https://github.com/PocketPortfolio/Financialprofilenetwork.git
 cd Financialprofilenetwork
-
-# Install dependencies
 npm install
-
-# Copy environment template
-cp env.example.md .env.local
-
-# Edit .env.local with your Firebase config
-# Get keys from: https://console.firebase.google.com
-
-# Start development server
-npm run dev
+cp .env.example .env.local   # fill Firebase Auth + AI quota keys (not a ledger store)
+npm run dev                  # http://localhost:3001 (Pocket)
+                             # http://open.localhost:3001 (Open host gate)
 ```
 
-Visit `http://localhost:3001` to see the app.
+### Useful scripts
 
-## 📋 OpenBrokerCSV Schema
+```bash
+npm run lint
+npm run typecheck
+npm run test          # Vitest
+npm run e2e           # Playwright
+npm run build
+```
 
-All broker CSVs are normalized to a standardized format. See [SCHEMA.md](SCHEMA.md) for the full specification.
+### OpenBrokerCSV
 
-**Quick Preview:**
+Broker CSVs normalize to a shared schema. Spec: [`SCHEMA.md`](SCHEMA.md). Implementation: [`packages/importer`](packages/importer) → [`@pocket-portfolio/importer`](https://www.npmjs.com/package/@pocket-portfolio/importer).
+
 ```json
 {
   "date": "2024-01-15",
@@ -75,151 +89,48 @@ All broker CSVs are normalized to a standardized format. See [SCHEMA.md](SCHEMA.
 }
 ```
 
-Implemented in [`@pocket-portfolio/importer`](https://www.npmjs.com/package/@pocket-portfolio/importer).
+---
 
-### Environment Variables
-
-See `env.example.md` for full list. Key variables:
-
-```bash
-# Client-side (exposed)
-NEXT_PUBLIC_FIREBASE_API_KEY=your-api-key
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=your-project-id
-
-# Server-side (Vercel only)
-UPSTASH_REDIS_REST_URL=https://...
-UPSTASH_REDIS_REST_TOKEN=...
-```
-
-## 🛠️ Development
-
-```bash
-# Development
-npm run dev              # Start dev server (port 3001)
-npm run build            # Production build
-npm run preview          # Preview production build
-
-# Code Quality
-npm run lint             # ESLint check
-npm run lint:fix         # Auto-fix linting issues
-npm run typecheck        # TypeScript check
-npm run format           # Prettier format
-npm run format:check     # Check formatting
-
-# Testing
-npm run test             # Unit tests (Vitest)
-npm run test:watch       # Watch mode
-npm run test:ui          # Vitest UI
-npm run e2e              # E2E tests (Playwright)
-npm run e2e:ui           # Playwright UI
-
-# CI
-npm run ci               # Run full CI suite locally
-```
-
-## 📁 Project Structure
+## Repository layout
 
 ```
-pocket-portfolio-app/
-├── src/                   # React app source
-│   ├── components/        # UI components
-│   ├── hooks/             # Custom React hooks
-│   ├── lib/               # Utilities (circuit breaker, CSV, etc.)
-│   ├── services/          # API clients, Firebase
-│   └── types/             # TypeScript schemas (Zod)
-├── api/                   # Vercel serverless functions
-│   ├── quote.js           # Multi-provider price quotes
-│   ├── health-price.js    # Price pipeline health
-│   └── _health.js         # Shared health store
-├── tests/                 # Test suites
-│   ├── lib/               # Unit tests
-│   ├── e2e/               # Playwright E2E
-│   └── firestore-rules.spec.ts
-├── docs/                  # Documentation
-├── firebase/              # Firestore rules & indexes
-└── .github/workflows/     # CI/CD pipelines
+app/                    # Next.js App Router (Pocket + Open routes)
+packages/importer/      # MIT broker CSV / Excel adapters (OSS floor)
+lib/                    # Shared domain, SEO, claims, AEO copy
+tests/                  # Vitest unit + Playwright e2e
+docs/                   # Operator and product docs
+firebase/               # Auth / rules (quotas & tier — not ledger store)
 ```
 
-## 🔐 Security
-
-- **CSP Headers**: Strict Content-Security-Policy configured in `vercel.json`
-- **Firestore Rules**: Least-privilege, owner-only access (see `firebase/firestore.rules`)
-- **No Secrets in Client**: All sensitive keys server-side only
-- **Rate Limiting**: API endpoints protected
-- **HTTPS Only**: Strict-Transport-Security enforced
-
-See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
-
-## 🧪 Testing
-
-- **Unit Tests**: Vitest with 80%+ coverage requirement
-- **E2E Tests**: Playwright for critical user flows
-- **Firestore Rules**: Dedicated test suite
-- **Lighthouse CI**: Performance & accessibility checks on every PR
-
-## 📦 Deployment
-
-### Vercel (Recommended)
-
-```bash
-# Install Vercel CLI
-npm i -g vercel
-
-# Deploy to preview
-vercel
-
-# Deploy to production
-vercel --prod
-```
-
-**Automatic Deployments**:
-- PRs → Preview deployment with Lighthouse check
-- `main` branch → Production deployment
-
-### Environment Setup (Vercel Dashboard)
-1. Add all environment variables from `env.example.md`
-2. Configure domains
-3. Enable Vercel Analytics (optional)
-
-## 🤝 Contributing
-
-We welcome contributions! Please see [CONTRIBUTING.md](docs/CONTRIBUTING.md) for guidelines.
-
-### Development Workflow
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feat/amazing-feature`)
-3. Make changes and add tests
-4. Run `npm run ci` to verify locally
-5. Commit using conventional commits
-6. Push and open a Pull Request
-
-## 📊 Performance
-
-- **Lighthouse Score**: 95+ (Performance, Accessibility)
-- **LCP**: < 2.5s on median device
-- **CLS**: < 0.1
-- **Bundle Size**: < 600 KB (gzipped)
-
-See [docs/performance-budget.md](docs/performance-budget.md) for details.
-
-## 📄 License
-
-MIT License - see [LICENSE](LICENSE) for details.
-
-## 🙏 Acknowledgments
-
-- [Vite](https://vitejs.dev/) - Lightning-fast build tool
-- [Firebase](https://firebase.google.com/) - Auth & data backend
-- [Vercel](https://vercel.com/) - Deployment platform
-- [PapaParse](https://www.papaparse.com/) - CSV parsing
-
-## 📮 Support
-
-- **Issues**: [GitHub Issues](https://github.com/PocketPortfolio/Financialprofilenetwork/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/PocketPortfolio/Financialprofilenetwork/discussions)
-- **Security**: See [SECURITY.md](SECURITY.md)
+Host gating: `middleware.ts` rewrites `openportfolio.co.uk` → `/open/*`.
 
 ---
 
-**Made with ❤️ for the investment community**
+## Security
+
+- CSP and security headers on Vercel
+- Least-privilege Firestore rules for Auth/tier/quota docs only
+- Secrets stay server-side
+- Report issues via [`SECURITY.md`](SECURITY.md)
+
+---
+
+## Contributing
+
+See [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md). Fork → branch → `npm run lint` + typecheck + tests → conventional commits → PR.
+
+---
+
+## Links
+
+| | |
+|--|--|
+| Pocket app | https://www.pocketportfolio.app/ |
+| Open | https://www.openportfolio.co.uk/ |
+| Open press / identity | https://www.openportfolio.co.uk/press |
+| Pocket press | https://www.pocketportfolio.app/press |
+| Importer (npm) | https://www.npmjs.com/package/@pocket-portfolio/importer |
+| Issues | https://github.com/PocketPortfolio/Financialprofilenetwork/issues |
+| Discussions | https://github.com/PocketPortfolio/Financialprofilenetwork/discussions |
+
+Importer package license: **MIT** (see `packages/importer`).
