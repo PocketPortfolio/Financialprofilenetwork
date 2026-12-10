@@ -1912,7 +1912,7 @@
     "date": "2026-12-10",
     "title": "The Bond-Equity Correlation: What Changes in Crisis",
     "slug": "the-bond-equity-correlation-what-changes-in-crisis",
-    "status": "pending",
+    "status": "published",
     "pillar": "market",
     "keywords": [
       "investment strategy",
@@ -1922,7 +1922,8 @@
       "bond-equity"
     ],
     "category": "deep-dive",
-    "scheduledTime": "09:00"
+    "scheduledTime": "09:00",
+    "publishedAt": "2026-12-10T09:00:37.073Z"
   },
   {
     "id": "week-50-post-1",
