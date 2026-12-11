@@ -12,6 +12,8 @@ type LandingProductVideoProps = {
   show4KBadge?: boolean;
   /** First-frame / keyframe still shown until video can play (LCP + no flash). */
   posterSrc?: string;
+  /** Accessible name for the poster still (Bing flags empty alt). */
+  posterAlt?: string;
   /** Hero: cinematic cover + ambient chrome; inline: letterboxed contain. */
   variant?: 'hero' | 'inline';
 };
@@ -27,6 +29,7 @@ export function LandingProductVideo({
   borderRadius = 0,
   show4KBadge = false,
   posterSrc,
+  posterAlt = 'Pocket Portfolio product demo',
   variant = 'inline',
 }: LandingProductVideoProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -77,8 +80,7 @@ export function LandingProductVideo({
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={posterSrc}
-          alt=""
-          aria-hidden
+          alt={posterAlt}
           style={{
             position: 'absolute',
             inset: 0,

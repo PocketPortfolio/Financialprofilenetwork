@@ -12,8 +12,9 @@ export const siteConfig = {
    */
   title:
     'Pocket Portfolio | Local-First Portfolio Tracker with an AI Analyst: Broker CSV Import, No Open Banking',
+  // Bing/Google snippet budget ~150–160 chars; longer descriptions are flagged and truncated.
   description:
-    'Pocket Portfolio (pocketportfolio.app) — web-first, local-first portfolio tracker with Pocket Analyst. Import broker CSVs (Trading 212, IBKR, Freetrade, Ghostfolio) for ISA, SIPP and GIA holdings without open banking. Sign in with Google or Microsoft; optional Google Drive or OneDrive sync you control.',
+    'Local-first portfolio tracker with Pocket Analyst. Import broker CSVs in your browser — ISA, SIPP, GIA — no open banking.',
   url: 'https://www.pocketportfolio.app',
   ogImage:
     'https://www.pocketportfolio.app/api/og?title=Pocket%20Portfolio&description=Local-First%20Portfolio%20Tracker%20(100%25%20Private)&v=7',

@@ -235,6 +235,7 @@ export function AnalystVideo({ variant = 'control' }: AnalystVideoProps) {
               src={videoSrc}
               fallbackSrc={pocketAnalystLocalSrc()}
               posterSrc={pocketAnalystPosterSrc()}
+              posterAlt="Pocket Analyst — AI portfolio answers from a summary, not raw statements"
               aspectRatio={POCKET_ANALYST_ASPECT_RATIO}
               borderRadius={14}
               show4KBadge

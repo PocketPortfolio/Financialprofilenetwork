@@ -367,6 +367,7 @@ export default function RetailLandingHero({ isMobile, heroVideoSrc, csvDemo }: R
                 src={heroVideoSrc}
                 fallbackSrc={dashboardDemoLocalSrc()}
                 posterSrc={`${DASHBOARD_DEMO_POSTER}?v=${DASHBOARD_DEMO_CACHE_BUST}`}
+                posterAlt="Pocket Portfolio dashboard — allocation heatmap after broker CSV import"
                 aspectRatio={DASHBOARD_DEMO_ASPECT_RATIO}
                 variant="hero"
                 show4KBadge
