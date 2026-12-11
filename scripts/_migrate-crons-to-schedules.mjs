@@ -5,12 +5,14 @@ const j = JSON.parse(fs.readFileSync(path, 'utf8'));
 const used = new Set();
 
 function scheduleName(c) {
+  // Vercel schedule names: ASCII letters/digits/`.`/`_`/`-` only (no commas).
   const base = c.path.replace(/^\/api\/cron\//, '').replace(/[^\w.-]+/g, '-');
   const sched = c.schedule
     .replace(/\s+/g, '')
     .replace(/\*/g, 'x')
     .replace(/\//g, 's')
-    .replace(/[^0-9a-zA-Z,_-]+/g, '');
+    .replace(/,/g, '-')
+    .replace(/[^0-9a-zA-Z._-]+/g, '');
   let name = `${base}__${sched}`.replace(/_+/g, '_').slice(0, 64);
   if (used.has(name)) {
     let i = 2;
