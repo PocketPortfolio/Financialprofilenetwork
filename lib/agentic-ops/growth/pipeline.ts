@@ -1,0 +1,220 @@
+import { randomUUID } from 'crypto';
+import { createHitlTokenPair } from '../hitl-token';
+import { pickNextHypothesis } from './analyst';
+import { collectTelemetrySnapshot } from './connectors';
+import { buildBriefLines, evaluateAllGates } from './gates';
+import {
+  appendGrowthTrace,
+  countHitlDispatchedToday,
+  createGrowthExperiment,
+  getGrowthExperiment,
+  isUrlUnderObservation,
+  listActiveObservationLocks,
+  transitionGrowthStage,
+} from './ledger';
+import { applyGrowthPatch } from './patch';
+import { detectSignals } from './signals';
+import { createInitialGrowthState } from './types';
+import type { GrowthExperimentState } from './types';
+import { sendGrowthHitlEmail } from './email-growth-hitl';
+
+function appOrigin(): string {
+  return (
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '') ||
+    'https://www.pocketportfolio.app'
+  );
+}
+
+function newExperimentId(): string {
+  const d = new Date();
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `GRO-${y}-${m}-${day}-${randomUUID().slice(0, 8)}`;
+}
+
+export async function runGrowthEvalTick(opts?: {
+  dryRun?: boolean;
+  forceSeed?: boolean;
+  fixtureTelemetry?: boolean;
+}): Promise<{
+  ok: boolean;
+  detail: string;
+  experiment?: GrowthExperimentState | null;
+}> {
+  const dryRun = Boolean(opts?.dryRun);
+  const forceSeed =
+    Boolean(opts?.forceSeed) ||
+    dryRun ||
+    process.env.GROWTH_FORCE_SEED === '1';
+
+  const locks = await listActiveObservationLocks();
+  const lockedUrls = new Set(locks.map((l) => l.target_url));
+
+  const snapshot = await collectTelemetrySnapshot({
+    fixture: opts?.fixtureTelemetry || dryRun,
+  });
+  const signals = detectSignals(snapshot, {
+    lockedUrls,
+    forceSeed,
+  });
+
+  if (!signals.length) {
+    return { ok: true, detail: 'no_signals', experiment: null };
+  }
+
+  const hyp = await pickNextHypothesis(signals);
+  if (!hyp) {
+    return { ok: true, detail: 'all_hypotheses_suppressed', experiment: null };
+  }
+
+  if (isUrlUnderObservation(hyp.signal.target_url, locks)) {
+    return { ok: true, detail: 'url_under_observation', experiment: null };
+  }
+
+  if (!dryRun) {
+    const today = await countHitlDispatchedToday();
+    if (today >= 2) {
+      return { ok: true, detail: 'daily_hitl_cap_reached', experiment: null };
+    }
+  }
+
+  const experiment_id = newExperimentId();
+  const initial = createInitialGrowthState({
+    experiment_id,
+    surface: hyp.signal.surface,
+    target_path: hyp.signal.target_path,
+    target_url: hyp.signal.target_url,
+    category: hyp.signal.category,
+    parameter_class: hyp.parameter_class,
+    trigger_signal: {
+      metric: hyp.signal.metric,
+      baseline_value: hyp.signal.baseline_value,
+      window: hyp.signal.window,
+      summary: hyp.signal.summary,
+      signal_id: hyp.signal.signal_id,
+    },
+    hypothesis: hyp.hypothesis,
+    baseline_metric: {
+      impressions_7d: hyp.signal.path_metrics.impressions_7d,
+      clicks_7d: hyp.signal.path_metrics.clicks_7d,
+      position_avg: hyp.signal.path_metrics.position_avg,
+      ai_sessions_7d: hyp.signal.path_metrics.ai_sessions_7d,
+      leads_7d: hyp.signal.path_metrics.leads_7d,
+      pocket_pro_signups_7d: hyp.signal.path_metrics.pocket_pro_signups_7d,
+    },
+    source: dryRun ? 'synthetic_dry_run' : forceSeed ? 'force_seed' : 'cron',
+    trace_id: randomUUID(),
+  });
+
+  const { state: created } = await createGrowthExperiment(initial);
+
+  let state =
+    (await transitionGrowthStage(created.experiment_id, ['DETECTED'], {
+      stage: 'ANALYZED',
+    })) || created;
+
+  const patched = await applyGrowthPatch({
+    state,
+    hyp,
+    dryRun: dryRun || process.env.AGENTIC_OPS_GROWTH_WRITE !== '1',
+  });
+
+  state =
+    (await transitionGrowthStage(state.experiment_id, ['ANALYZED', 'PATCHING'], {
+      stage: 'PATCHING',
+      branch: patched.branch,
+      files_touched: patched.files,
+      patch_commit_sha: patched.patch_commit_sha,
+      preview_url: patched.preview_url,
+      rollback_sha: patched.rollback_sha,
+      patch_attempts: (state.patch_attempts || 0) + 1,
+      error: patched.ok ? null : patched.detail,
+    })) || state;
+
+  if (!patched.ok) {
+    await transitionGrowthStage(state.experiment_id, ['PATCHING'], {
+      stage: 'FAILED',
+      error: patched.detail,
+    });
+    return { ok: false, detail: patched.detail, experiment: await getGrowthExperiment(state.experiment_id) };
+  }
+
+  const gateResult = evaluateAllGates({
+    files: patched.files,
+    claimText: `${hyp.hypothesis}\n${patched.files.join('\n')}`,
+    skipAeoSsot: dryRun,
+    previewOk: Boolean(patched.preview_url),
+  });
+
+  state =
+    (await transitionGrowthStage(state.experiment_id, ['PATCHING', 'GATED'], {
+      stage: 'GATED',
+      gates: gateResult.gates,
+      error: gateResult.ok ? null : gateResult.details.join('|'),
+    })) || state;
+
+  if (!gateResult.ok) {
+    await transitionGrowthStage(state.experiment_id, ['GATED'], {
+      stage: 'FAILED',
+      error: gateResult.details.join('|'),
+      gates: gateResult.gates,
+    });
+    return {
+      ok: false,
+      detail: `gates_failed:${gateResult.details.join('|')}`,
+      experiment: await getGrowthExperiment(state.experiment_id),
+    };
+  }
+
+  const tokens = createHitlTokenPair({
+    incident_id: state.experiment_id,
+    patch_commit_sha: state.patch_commit_sha || 'growth-dry',
+    preview_deployment_id: state.preview_url || 'growth-preview',
+  });
+
+  const brief = buildBriefLines({
+    ...state,
+    gates: gateResult.gates,
+    files_touched: patched.files,
+    preview_url: patched.preview_url,
+    patch_commit_sha: patched.patch_commit_sha,
+    rollback_sha: patched.rollback_sha,
+  });
+
+  state =
+    (await transitionGrowthStage(state.experiment_id, ['GATED'], {
+      stage: 'HITL_AWAITING',
+      hitl_status: 'AWAITING_ABBA_POST_APPROVAL',
+      hitl_jti: tokens.jti,
+      hitl_jti_consumed: false,
+      brief_lines: brief,
+      gates: {
+        ...gateResult.gates,
+        gate_evidence: dryRun ? 'dry_run' : gateResult.gates.gate_evidence,
+      },
+    })) || state;
+
+  const origin = appOrigin();
+  const approveUrl = `${origin}/api/agentic-ops/growth-hitl?token=${encodeURIComponent(tokens.approveToken)}`;
+  const rejectUrl = `${origin}/api/agentic-ops/growth-hitl?token=${encodeURIComponent(tokens.rejectToken)}`;
+
+  const send = await sendGrowthHitlEmail({
+    state,
+    approveUrl,
+    rejectUrl,
+  });
+
+  await appendGrowthTrace(state.trace_id, {
+    event: 'growth_hitl_dispatched',
+    ...(send.id ? { email_id: send.id } : {}),
+    ...(send.to ? { email_to: send.to } : {}),
+    ...(send.error ? { email_error: send.error } : { email_ok: true }),
+  });
+
+  return {
+    ok: !send.error,
+    detail: send.error ? `hitl_email:${send.error}` : 'hitl_awaiting',
+    experiment: await getGrowthExperiment(state.experiment_id),
+  };
+}

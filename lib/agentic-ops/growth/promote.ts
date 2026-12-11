@@ -1,0 +1,189 @@
+import { getBranchHeadSha } from '../github-api';
+import {
+  appendGrowthTrace,
+  getGrowthExperiment,
+  transitionGrowthStage,
+} from './ledger';
+import { suppressHypothesis, applyReadoutToMemory, scoreCommercialLift } from './memory';
+import type { GrowthExperimentState } from './types';
+
+async function pingIndexNow(url: string): Promise<{ ok: boolean; detail: string }> {
+  const key = process.env.INDEXNOW_KEY?.trim();
+  if (!key) return { ok: false, detail: 'indexnow_key_missing' };
+  try {
+    const res = await fetch('https://api.indexnow.org/indexnow', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        host: new URL(url).host,
+        key,
+        urlList: [url],
+      }),
+    });
+    return {
+      ok: res.ok || res.status === 202,
+      detail: `indexnow_${res.status}`,
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      detail: e instanceof Error ? e.message : 'indexnow_error',
+    };
+  }
+}
+
+export async function promoteGrowthAfterApproval(
+  experimentId: string
+): Promise<{ ok: boolean; detail: string; state?: GrowthExperimentState }> {
+  const state = await getGrowthExperiment(experimentId);
+  if (!state) return { ok: false, detail: 'not_found' };
+  if (state.stage !== 'APPROVED' && state.hitl_status !== 'APPROVED') {
+    return { ok: false, detail: `wrong_stage:${state.stage}` };
+  }
+
+  // TOCTOU: if live branch exists, HEAD must match patch sha when write mode used
+  if (
+    state.branch &&
+    state.patch_commit_sha &&
+    process.env.AGENTIC_OPS_GROWTH_WRITE === '1' &&
+    !state.patch_commit_sha.startsWith('dry')
+  ) {
+    const head = await getBranchHeadSha(state.branch);
+    if (head && head !== state.patch_commit_sha) {
+      const failed = await transitionGrowthStage(experimentId, ['APPROVED'], {
+        stage: 'FAILED',
+        error: `toctou_sha_mismatch:${head.slice(0, 10)}`,
+      });
+      return { ok: false, detail: 'toctou_sha_mismatch', state: failed || undefined };
+    }
+  }
+
+  const allowMerge =
+    process.env.AGENTIC_OPS_ALLOW_AUTO_MERGE === '1' ||
+    process.env.AGENTIC_OPS_ALLOW_AUTO_MERGE === 'true';
+
+  if (!allowMerge || state.source === 'synthetic_dry_run') {
+    const pending = await transitionGrowthStage(
+      experimentId,
+      ['APPROVED', 'HITL_AWAITING'],
+      {
+        stage: 'APPROVED_PENDING_MERGE',
+        hitl_status: 'APPROVED',
+        error: null,
+      }
+    );
+    await appendGrowthTrace(state.trace_id, {
+      event: 'growth_approved_pending_merge',
+      reason: state.source === 'synthetic_dry_run' ? 'dry_run' : 'auto_merge_off',
+    });
+    return {
+      ok: true,
+      detail: 'approved_pending_merge',
+      state: pending || undefined,
+    };
+  }
+
+  const index = await pingIndexNow(state.target_url);
+  const cooldown = new Date(
+    Date.now() + (state.observation_lock_hours || 168) * 3600_000
+  ).toISOString();
+
+  const promoted = await transitionGrowthStage(experimentId, ['APPROVED', 'APPROVED_PENDING_MERGE'], {
+    stage: 'PROMOTED',
+    deploy_sha: state.patch_commit_sha,
+    cooldown_until: cooldown,
+    attribution: {
+      ...state.attribution,
+      clock_started_at: new Date().toISOString(),
+    },
+    error: index.ok ? null : `indexnow_soft:${index.detail}`,
+  });
+
+  await appendGrowthTrace(state.trace_id, {
+    event: 'growth_promoted',
+    indexnow: index.detail,
+    cooldown_until: cooldown,
+  });
+
+  return { ok: true, detail: 'promoted', state: promoted || undefined };
+}
+
+export async function rejectGrowthAfterHitl(
+  experimentId: string,
+  reason?: string
+): Promise<{ ok: boolean; detail: string; state?: GrowthExperimentState }> {
+  const state = await getGrowthExperiment(experimentId);
+  if (!state) return { ok: false, detail: 'not_found' };
+
+  await suppressHypothesis(state.parameter_class, state.hypothesis);
+
+  const rejected = await transitionGrowthStage(
+    experimentId,
+    ['REJECTED', 'HITL_AWAITING', 'APPROVED'],
+    {
+      stage: 'REJECTED',
+      hitl_status: 'REJECTED',
+      rejection_reason: reason || 'abba_rejected',
+      memory: {
+        polarity: 'negative',
+        class_weight_delta: -1,
+        suppress_identical_hypothesis: true,
+      },
+    }
+  );
+
+  await applyReadoutToMemory(
+    { ...state, hitl_status: 'REJECTED' },
+    'negative',
+    -1
+  );
+
+  await appendGrowthTrace(state.trace_id, {
+    event: 'growth_rejected',
+    reason: reason || 'abba_rejected',
+  });
+
+  return { ok: true, detail: 'rejected', state: rejected || undefined };
+}
+
+/** Attribution clock helper for cron follow-ups */
+export async function writeGrowthReadout(
+  experimentId: string,
+  which: '72h' | '7d',
+  metrics: { leads: number; clicks: number }
+): Promise<GrowthExperimentState | null> {
+  const state = await getGrowthExperiment(experimentId);
+  if (!state || state.stage !== 'PROMOTED') return null;
+
+  const scored = scoreCommercialLift({
+    baselineLeads: state.baseline_metric.leads_7d,
+    readoutLeads: metrics.leads,
+    baselineClicks: state.baseline_metric.clicks_7d,
+    readoutClicks: metrics.clicks,
+  });
+
+  const attribution = { ...state.attribution };
+  const payload = {
+    at: new Date().toISOString(),
+    leads: metrics.leads,
+    clicks: metrics.clicks,
+    lift: scored.lift,
+    polarity: scored.polarity,
+  };
+  if (which === '72h') attribution.readout_72h = payload;
+  else attribution.readout_7d = payload;
+  attribution.parameter_class_score = scored.delta;
+  attribution.commercial_lift = scored.lift;
+
+  await applyReadoutToMemory(state, scored.polarity, scored.delta);
+
+  return transitionGrowthStage(experimentId, ['PROMOTED'], {
+    stage: 'PROMOTED',
+    attribution,
+    memory: {
+      polarity: scored.polarity,
+      class_weight_delta: scored.delta,
+      suppress_identical_hypothesis: scored.polarity === 'negative',
+    },
+  });
+}
