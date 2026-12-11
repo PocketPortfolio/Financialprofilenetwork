@@ -18,7 +18,7 @@ const COMPETITORS = {
     cost: '$99/year',
     description: 'Tax preparation software',
     painPoints: ['Expensive annual fees', 'Complex interface', 'Limited CSV import options'],
-    ourAdvantages: ['Free CSV converters', 'No login required', 'Founders Club £12/mo or £100/yr'],
+    ourAdvantages: ['Free CSV converters', 'Optional Google/Microsoft sign-in for sync', 'Founders Club £12/mo or £100/yr'],
   },
   ghostfolio: {
     name: 'Ghostfolio',
@@ -60,13 +60,16 @@ export async function generateMetadata({ params }: { params: Promise<{ competito
     };
   }
 
+  const title = `${competitor.name} vs Pocket Portfolio: Local-First CSV Tracker`;
+  const description = `${competitor.name} costs ${competitor.cost}. Pocket Portfolio is a free local-first alternative with optional Google or Microsoft sign-in for Drive sync, plus Founders Club (£12/mo or £100/yr) for Pocket Analyst. Import your ${competitor.name} CSV in the browser.`;
+
   return {
-    title: `${competitor.name} Free Alternative - No Login Required | Pocket Portfolio`,
-    description: `${competitor.name} costs ${competitor.cost}. Pocket Portfolio is Free (Local) or Founders Club £12/mo or £100/yr. Import your ${competitor.name} CSV now.`,
+    title: { absolute: `${title} | Pocket Portfolio` },
+    description,
     keywords: [`${competitor.name} alternative`, `${competitor.name} free`, 'privacy-first portfolio tracker', 'local-first finance'],
     openGraph: {
-      title: `${competitor.name} vs Pocket Portfolio: The Privacy-First Alternative`,
-      description: `${competitor.name} costs ${competitor.cost}. We're free (local) or Founders Club £12/mo or £100/yr.`,
+      title,
+      description,
       type: 'website',
       url: `https://www.pocketportfolio.app/compare/${resolvedParams.competitor}`,
     },

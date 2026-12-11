@@ -16,7 +16,7 @@ import {
 export const metadata: Metadata = genMeta({
   title: 'Private AI for Wealth Managers: ZDR vs Single-Tenant VPC vs Edge',
   description:
-    'Run AI on client portfolio data without moving it out of your perimeter. Compare ZDR APIs, single-tenant VPC and edge context compilation; diligence questions for Consumer Duty, UK GDPR, FINMA and revFADP.',
+    'ZDR API vs single-tenant VPC vs edge context compilation — where client ledger data sits when AI runs. Diligence checklist for Consumer Duty, UK GDPR, FINMA and revFADP. Book a 30-minute architecture review.',
   path: '/architecture',
 });
 
