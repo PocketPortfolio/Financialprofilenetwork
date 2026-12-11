@@ -3,9 +3,9 @@ import Link from 'next/link';
 import CompareShell, { CompareSection, CompareTable } from '../_components/CompareShell';
 
 const URL = 'https://www.pocketportfolio.app/compare/wealthfolio';
-const TITLE = 'Wealthfolio vs Pocket Portfolio: Local-First Portfolio Trackers Compared';
+const TITLE = 'Wealthfolio vs Pocket Portfolio';
 const DESCRIPTION =
-  'Wealthfolio is an open-source desktop and mobile app; Pocket Portfolio is a web-first tracker with Pocket Analyst, a hosted AI portfolio analyst. Compare AI, CSV import, sync, and pricing — honestly.';
+  'Wealthfolio is an installed open-source app; Pocket is web-first with hosted Pocket Analyst. Compare AI, CSV import, sync, and pricing.';
 const LAST_REVIEWED = '2026-12-05';
 
 export const metadata: Metadata = {

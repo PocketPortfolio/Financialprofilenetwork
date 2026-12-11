@@ -60,11 +60,12 @@ export async function generateMetadata({ params }: { params: Promise<{ competito
     };
   }
 
-  const title = `${competitor.name} vs Pocket Portfolio: Local-First CSV Tracker`;
-  const description = `${competitor.name} costs ${competitor.cost}. Pocket Portfolio is a free local-first alternative with optional Google or Microsoft sign-in for Drive sync, plus Founders Club (£12/mo or £100/yr) for Pocket Analyst. Import your ${competitor.name} CSV in the browser.`;
+  // SERP ≤70: name vs brand once (do not append a second "| Pocket Portfolio").
+  const title = `${competitor.name} vs Pocket Portfolio`;
+  const description = `${competitor.name} (${competitor.cost}) vs free local-first Pocket Portfolio. Optional Google/Microsoft sync. Import CSV in your browser.`;
 
   return {
-    title: { absolute: `${title} | Pocket Portfolio` },
+    title: { absolute: title },
     description,
     keywords: [`${competitor.name} alternative`, `${competitor.name} free`, 'privacy-first portfolio tracker', 'local-first finance'],
     openGraph: {

@@ -4,9 +4,9 @@ import { openPageSocial } from '../../shared-metadata';
 
 export { default } from '../../../learn/edge-ingestion-vs-warehouse/page';
 
-const TITLE = 'ZDR vs Single-Tenant VPC vs Edge: Where Client Data Lives When AI Runs | Open Portfolio';
+const TITLE = 'ZDR vs VPC vs Edge for Wealth AI | Open Portfolio';
 const DESCRIPTION =
-  'Zero data retention APIs, single-tenant VPC SaaS, or client-side context compilation? An honest comparison of custody risk for AI over wealth and portfolio data — including when a warehouse still wins.';
+  'Where client data lives when AI runs: ZDR APIs, single-tenant VPC, or edge context compilation — and when a warehouse still wins.';
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },

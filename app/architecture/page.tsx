@@ -13,12 +13,19 @@ import {
   SURFACE_ORG,
 } from '@/lib/canonical-claims';
 
-export const metadata: Metadata = genMeta({
-  title: 'Private AI for Wealth Managers: ZDR vs Single-Tenant VPC vs Edge',
-  description:
-    'ZDR API vs single-tenant VPC vs edge context compilation — where client ledger data sits when AI runs. Diligence checklist for Consumer Duty, UK GDPR, FINMA and revFADP. Book a 30-minute architecture review.',
-  path: '/architecture',
-});
+const ARCH_TITLE = 'Private AI: ZDR vs VPC vs Edge';
+const ARCH_DESCRIPTION =
+  'Compare ZDR APIs, single-tenant VPC, and edge context compilation for AI on client portfolios. Book a 30-minute architecture review.';
+
+export const metadata: Metadata = {
+  ...genMeta({
+    title: ARCH_TITLE,
+    description: ARCH_DESCRIPTION,
+    path: '/architecture',
+  }),
+  title: { absolute: `${ARCH_TITLE} | Open Portfolio` },
+  description: ARCH_DESCRIPTION,
+};
 
 const definedTermLd = {
   '@context': 'https://schema.org',

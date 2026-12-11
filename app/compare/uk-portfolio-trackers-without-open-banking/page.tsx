@@ -3,9 +3,9 @@ import Link from 'next/link';
 import CompareShell, { CompareSection, CompareTable } from '../_components/CompareShell';
 
 const URL = 'https://www.pocketportfolio.app/compare/uk-portfolio-trackers-without-open-banking';
-const TITLE = 'UK Portfolio Trackers Without Open Banking: CSV-Import Options Compared';
+const TITLE = 'UK Trackers Without Open Banking';
 const DESCRIPTION =
-  'Track ISA, SIPP and GIA holdings across brokers without linking bank logins. Pocket Portfolio, Wealthfolio, Sharesight, Portfolio Performance and spreadsheets compared — AI analysis, UK tax reports, and where your data lives.';
+  'Compare CSV-import trackers for ISA, SIPP and GIA — Pocket, Wealthfolio, Sharesight, Portfolio Performance. AI, tax reports, and where data lives.';
 const LAST_REVIEWED = '2026-12-05';
 
 export const metadata: Metadata = {

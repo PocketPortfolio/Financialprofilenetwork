@@ -4,9 +4,10 @@ import { openPageSocial } from '../shared-metadata';
 
 export { default } from '../../architecture/page';
 
-const TITLE = 'Private AI for Wealth Managers: ZDR vs Single-Tenant VPC vs Edge | Open Portfolio';
+// SERP ≤70 title / ≤160 desc. Full buyer phrase stays in page H1 for AEO.
+const TITLE = 'Private AI: ZDR vs VPC vs Edge | Open Portfolio';
 const DESCRIPTION =
-  'ZDR API vs single-tenant VPC vs edge context compilation — where client ledger data sits when AI runs. Diligence checklist for Consumer Duty, UK GDPR, FINMA and revFADP. Book a 30-minute architecture review.';
+  'Compare ZDR APIs, single-tenant VPC, and edge context compilation for AI on client portfolios. Book a 30-minute architecture review.';
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },

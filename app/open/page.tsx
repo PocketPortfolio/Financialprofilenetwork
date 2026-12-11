@@ -24,10 +24,10 @@ import { openPageSocial } from './shared-metadata';
  *   5. Contact form → Firestore → /admin/analytics.
  */
 
-const OPEN_HOME_TITLE =
-  'AI over wealth data — without another client-ledger warehouse | Open Portfolio';
+// SERP ≤70 title / ≤160 desc. Longer doctrine stays in page body/H1.
+const OPEN_HOME_TITLE = 'AI on Wealth Data Without a Ledger Warehouse | Open Portfolio';
 const OPEN_HOME_DESCRIPTION =
-  'You keep your login and client data. Open Portfolio builds a small approved summary for the AI model — so wealth platforms do not have to copy the book into another vendor cloud.';
+  'Keep IdP and client storage. Edge ingestion builds a small approved summary for the model — book a 30-minute architecture review.';
 
 export const metadata: Metadata = {
   // absolute: root layout template is "%s | Pocket Portfolio" — must not append Pocket brand on Open (§6b F1).

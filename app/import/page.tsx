@@ -4,16 +4,18 @@ import { generateMetadata as genMeta } from '@/app/lib/seo/meta';
 import { VERIFIED_BROKER_ADAPTER_GROUPS } from '@/lib/canonical-claims';
 import ImportClient from './ImportClient';
 
-const TITLE = 'Import Broker CSVs Into One Portfolio Tracker — ISA, SIPP & GIA, No Open Banking';
+const TITLE = 'Import Broker CSVs — ISA, SIPP & GIA';
+const DESCRIPTION =
+  'Combine Trading 212, Freetrade, IBKR and more via CSV. Parsed in your browser — no open banking. Multi-broker import guide.';
 
 export const metadata: Metadata = {
   ...genMeta({
     title: TITLE,
-    description:
-      'Combine holdings from Trading 212, Freetrade, Interactive Brokers, DEGIRO and more by importing broker CSV exports. Parsed in your browser — no bank linking, no open banking.',
+    description: DESCRIPTION,
     path: '/import',
   }),
   title: { absolute: `${TITLE} | Pocket Portfolio` },
+  description: DESCRIPTION,
 };
 
 /** Display name → `/import/[broker]` slug, for adapters that have a landing page. */

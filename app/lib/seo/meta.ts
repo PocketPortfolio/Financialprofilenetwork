@@ -10,9 +10,9 @@ export const siteConfig = {
    * Pocketfolio.com) in title, description, OG, or keywords — those tokens train
    * Google to show us for collision queries.
    */
-  title:
-    'Pocket Portfolio | Local-First Portfolio Tracker with an AI Analyst: Broker CSV Import, No Open Banking',
-  // Bing/Google snippet budget ~150–160 chars; longer descriptions are flagged and truncated.
+  // SERP title budget ≤70 chars (incl. brand). Long buyer phrases live in H1/body for AEO.
+  title: 'Pocket Portfolio | Local-First AI CSV Tracker',
+  // Bing/Google snippet budget ~25–160 chars.
   description:
     'Local-first portfolio tracker with Pocket Analyst. Import broker CSVs in your browser — ISA, SIPP, GIA — no open banking.',
   url: 'https://www.pocketportfolio.app',

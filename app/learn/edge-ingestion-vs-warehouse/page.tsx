@@ -1,14 +1,17 @@
 import type { Metadata } from 'next';
 import SovereignPillarArticle from '@/app/components/learn/SovereignPillarArticle';
 
+const TITLE = 'ZDR vs VPC vs Edge for Wealth AI';
+const DESCRIPTION =
+  'Where client data lives when AI runs: ZDR APIs, single-tenant VPC, or edge context compilation — and when a warehouse still wins.';
+
 export const metadata: Metadata = {
-  title: 'ZDR vs Single-Tenant VPC vs Edge: Where Client Data Lives When AI Runs',
-  description:
-    'Zero data retention APIs, single-tenant VPC SaaS, or client-side context compilation? An honest comparison of custody risk for AI over wealth and portfolio data — including when a warehouse still wins.',
+  title: { absolute: `${TITLE} | Open Portfolio` },
+  description: DESCRIPTION,
   alternates: { canonical: 'https://www.openportfolio.co.uk/learn/edge-ingestion-vs-warehouse' },
   openGraph: {
-    title: 'ZDR vs Single-Tenant VPC vs Edge for Wealth AI | Open Portfolio',
-    description: 'Custody risk of AI deployment patterns over client portfolio data — with concessions.',
+    title: `${TITLE} | Open Portfolio`,
+    description: DESCRIPTION,
     url: 'https://www.openportfolio.co.uk/learn/edge-ingestion-vs-warehouse',
     type: 'article',
   },
