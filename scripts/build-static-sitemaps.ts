@@ -172,31 +172,43 @@ async function main() {
     // Ensure public directory exists
     mkdirSync(PUBLIC_DIR, { recursive: true });
     
-    // Build all sub-sitemaps (plain XML, no compression)
-    // Split tickers into 16 sitemaps to reduce file size (~1MB each, under Google's recommended 1MB limit)
-    const results: BuildResult[] = [
+    // Growth / Bing crawl triage (2026-12-14): Bing Webmaster flagged "limited crawl
+    // capacity". ~576 /s/{ticker} URLs were competing with Pass 1 pages for budget.
+    // Primary index = static + imports + tools + blog ONLY. Ticker shards are still
+    // built to disk for rollback, but omitted from sitemap.xml so Bing/Google are
+    // not invited to spend crawl quota on the symbol farm.
+    const indexResults: BuildResult[] = [
       await buildSitemap('sitemap-static', sitemapStatic),
       await buildSitemap('sitemap-imports', sitemapImports),
       await buildSitemap('sitemap-tools', sitemapTools),
       await buildSitemap('sitemap-blog', sitemapBlog),
-      await buildSitemap('sitemap-tickers-1', sitemapTickers1),
-      await buildSitemap('sitemap-tickers-2', sitemapTickers2),
-      await buildSitemap('sitemap-tickers-3', sitemapTickers3),
-      await buildSitemap('sitemap-tickers-4', sitemapTickers4),
-      await buildSitemap('sitemap-tickers-5', sitemapTickers5),
-      await buildSitemap('sitemap-tickers-6', sitemapTickers6),
-      await buildSitemap('sitemap-tickers-7', sitemapTickers7),
-      await buildSitemap('sitemap-tickers-8', sitemapTickers8),
-      await buildSitemap('sitemap-tickers-9', sitemapTickers9),
-      await buildSitemap('sitemap-tickers-10', sitemapTickers10),
-      await buildSitemap('sitemap-tickers-11', sitemapTickers11),
-      await buildSitemap('sitemap-tickers-12', sitemapTickers12),
-      await buildSitemap('sitemap-tickers-13', sitemapTickers13),
-      await buildSitemap('sitemap-tickers-14', sitemapTickers14),
-      await buildSitemap('sitemap-tickers-15', sitemapTickers15),
-      await buildSitemap('sitemap-tickers-16', sitemapTickers16),
     ];
-    
+
+    const tickerBuilders: Array<[string, () => Promise<unknown>]> = [
+      ['sitemap-tickers-1', sitemapTickers1],
+      ['sitemap-tickers-2', sitemapTickers2],
+      ['sitemap-tickers-3', sitemapTickers3],
+      ['sitemap-tickers-4', sitemapTickers4],
+      ['sitemap-tickers-5', sitemapTickers5],
+      ['sitemap-tickers-6', sitemapTickers6],
+      ['sitemap-tickers-7', sitemapTickers7],
+      ['sitemap-tickers-8', sitemapTickers8],
+      ['sitemap-tickers-9', sitemapTickers9],
+      ['sitemap-tickers-10', sitemapTickers10],
+      ['sitemap-tickers-11', sitemapTickers11],
+      ['sitemap-tickers-12', sitemapTickers12],
+      ['sitemap-tickers-13', sitemapTickers13],
+      ['sitemap-tickers-14', sitemapTickers14],
+      ['sitemap-tickers-15', sitemapTickers15],
+      ['sitemap-tickers-16', sitemapTickers16],
+    ];
+    const tickerResults: BuildResult[] = [];
+    for (const [name, gen] of tickerBuilders) {
+      tickerResults.push(await buildSitemap(name, gen as () => Promise<any>));
+    }
+
+    const results = [...indexResults, ...tickerResults];
+
     // Check for duplicates across sitemaps
     console.log(`\n🔍 Checking for duplicates across all sitemaps...`);
     const duplicateCheck = checkForDuplicates(results);
@@ -219,14 +231,21 @@ async function main() {
       console.log(`✅ No duplicates found across sitemaps - all URLs are unique!`);
     }
     
-    // Build main sitemap index
-    await buildSitemapIndex(results, lastmod);
+    // Primary index excludes ticker farm (Bing crawl-capacity fix).
+    console.log(
+      `\n📌 sitemap.xml index includes ${indexResults.length} growth sitemaps; ` +
+        `${tickerResults.length} ticker shards built but NOT indexed ` +
+        `(~${tickerResults.reduce((s, r) => s + r.urlCount, 0)} URLs withheld from crawl invite).`,
+    );
+    await buildSitemapIndex(indexResults, lastmod);
     
     const duration = Date.now() - startTime;
-    const totalUrls = results.reduce((sum, r) => sum + r.urlCount, 0);
+    const indexedUrls = indexResults.reduce((sum, r) => sum + r.urlCount, 0);
+    const tickerUrls = tickerResults.reduce((sum, r) => sum + r.urlCount, 0);
     
     console.log(`\n📊 Build Summary:`);
-    console.log(`   Total unique URLs: ${totalUrls.toLocaleString()}`);
+    console.log(`   URLs in sitemap.xml index: ${indexedUrls.toLocaleString()}`);
+    console.log(`   Ticker farm URLs (built, not indexed): ${tickerUrls.toLocaleString()}`);
     console.log(`   Duplicates across sitemaps: ${duplicateCheck.duplicates.size}`);
     console.log(`   Duration: ${duration}ms`);
     console.log(`   Files: ${results.length + 1} files in ${PUBLIC_DIR}`);
@@ -235,10 +254,8 @@ async function main() {
     console.log(`\n🔄 Next Steps:`);
     console.log(`   1. Verify files in ${PUBLIC_DIR}/`);
     console.log(`   2. Deploy to Vercel`);
-    console.log(`   3. In Google Search Console:`);
-    console.log(`      - Delete old sitemap.xml`);
-    console.log(`      - Submit: https://www.pocketportfolio.app/sitemap.xml`);
-    console.log(`   4. Googlebot will see new filenames (-v2) and fetch fresh`);
+    console.log(`   3. Resubmit https://www.pocketportfolio.app/sitemap.xml in GSC + Bing Webmaster`);
+    console.log(`   4. IndexNow ping growth URLs (/, /import, /compare/*, Open /architecture)`);
     
   } catch (error) {
     console.error('\n❌ Failed to build static sitemaps:', error);

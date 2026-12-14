@@ -161,12 +161,7 @@ export default async function sitemapStatic(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'weekly',
       priority: 0.9,
     },
-    {
-      url: `${baseUrl}/import`,
-      lastModified: now,
-      changeFrequency: 'weekly',
-      priority: 0.9,
-    },
+    // /import lives in sitemap-imports (priority 1.0) — do not duplicate here.
     {
       url: `${baseUrl}/compare/wealthfolio`,
       lastModified: now,
