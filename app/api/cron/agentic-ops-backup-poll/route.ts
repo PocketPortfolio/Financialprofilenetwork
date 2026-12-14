@@ -9,6 +9,7 @@ import {
   advanceEngPatchWithPreprodEvidence,
   ingestAndStartPipeline,
 } from '@/lib/agentic-ops/pipeline';
+import { remindStaleHitlIncidents } from '@/lib/agentic-ops/hitl-remind';
 import { getIncident, listIncidentsByStage, transitionStage } from '@/lib/agentic-ops/state-ledger';
 
 export const runtime = 'nodejs';
@@ -144,12 +145,16 @@ export async function GET(request: Request) {
     }
   }
 
+  // Dead-end fix: expired HITL links while sec/* PR still open → re-issue + re-email.
+  const hitlReminders = await remindStaleHitlIncidents();
+
   return NextResponse.json({
     ok: true,
     polled: alerts.length,
     results,
     redrives,
     superseded,
+    hitl_reminders: hitlReminders,
     tick_limit: 1,
     vercel_preview_path: hasVercelToken,
   });

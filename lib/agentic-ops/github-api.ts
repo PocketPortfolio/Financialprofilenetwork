@@ -803,6 +803,22 @@ export async function getBranchChangedPaths(branch: string): Promise<string[]> {
   return (json.files || []).map((f) => String(f.filename || '')).filter(Boolean);
 }
 
+/** Open draft/ready PR for a sec/* branch, if any. */
+export async function findOpenSecurityPr(
+  patchBranch: string
+): Promise<{ prNumber: number; prUrl: string } | null> {
+  const cfg = githubConfig();
+  if (!cfg || !patchBranch) return null;
+  const list = await gh(
+    `/repos/${cfg.owner}/${cfg.repo}/pulls?state=open&head=${cfg.owner}:${patchBranch}&base=main&per_page=5`,
+    { token: cfg.token }
+  );
+  if (!list.ok) return null;
+  const existing = (await list.json()) as Array<{ number?: number; html_url?: string }>;
+  if (!existing[0]?.number || !existing[0]?.html_url) return null;
+  return { prNumber: existing[0].number, prUrl: existing[0].html_url };
+}
+
 /**
  * Ensure a draft PR exists for the sec/* branch so Vercel Git can build a Preview.
  */
@@ -814,25 +830,19 @@ export async function ensureSecurityPullRequest(
     return { ok: false, detail: 'missing_token_or_branch' };
   }
 
-  const list = await gh(
-    `/repos/${cfg.owner}/${cfg.repo}/pulls?state=open&head=${cfg.owner}:${state.patch_branch}&base=main&per_page=5`,
-    { token: cfg.token }
-  );
-  if (list.ok) {
-    const existing = (await list.json()) as Array<{ number?: number; html_url?: string }>;
-    if (existing[0]?.number) {
-      await appendTrace(state.trace_id, {
-        event: 'security_pr_exists',
-        pr: existing[0].number,
-        url: existing[0].html_url,
-      });
-      return {
-        ok: true,
-        detail: 'pr_exists',
-        prNumber: existing[0].number,
-        prUrl: existing[0].html_url,
-      };
-    }
+  const existingOpen = await findOpenSecurityPr(state.patch_branch);
+  if (existingOpen) {
+    await appendTrace(state.trace_id, {
+      event: 'security_pr_exists',
+      pr: existingOpen.prNumber,
+      url: existingOpen.prUrl,
+    });
+    return {
+      ok: true,
+      detail: 'pr_exists',
+      prNumber: existingOpen.prNumber,
+      prUrl: existingOpen.prUrl,
+    };
   }
 
   const title = `sec(${state.package || 'deps'}): ${state.incident_id} — CISO harness draft`;

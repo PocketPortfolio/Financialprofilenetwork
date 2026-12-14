@@ -19,13 +19,17 @@ function getResend(): Resend {
   return new Resend(apiKey);
 }
 
-export function hitlEmailSubject(state: SecurityRemediationState): string {
+export function hitlEmailSubject(
+  state: SecurityRemediationState,
+  opts?: { reminder?: boolean }
+): string {
   const tag =
     state.ciso_triage_verdict === 'P0_CONTAINMENT'
       ? 'P0'
       : state.severity.toUpperCase();
   const pkg = state.package ? ` ${state.package}` : '';
-  return `[CISO HITL · ${tag}] Ready to Deploy:${pkg} (${state.incident_id})`;
+  const remind = opts?.reminder ? ' · REMINDER' : '';
+  return `[CISO HITL${remind} · ${tag}] Ready to Deploy:${pkg} (${state.incident_id})`;
 }
 
 export async function sendHitlEmail(opts: {
@@ -33,6 +37,7 @@ export async function sendHitlEmail(opts: {
   approveUrl: string;
   rejectUrl: string;
   priorityPhone?: boolean;
+  reminder?: boolean;
 }): Promise<{ id?: string; error?: string; to?: string; from?: string }> {
   const lines = opts.state.brief_lines.length
     ? opts.state.brief_lines
@@ -40,8 +45,13 @@ export async function sendHitlEmail(opts: {
   const to = hitlTo();
   const from = hitlFrom();
 
+  const remindNote = opts.reminder
+    ? 'Prior Approve link expired. Fresh links below — PR still open awaiting decision.'
+    : null;
+
   // Plain text: never put raw URLs on adjacent lines Gmail may glue into one broken link.
   const text = [
+    ...(remindNote ? [remindNote, ''] : []),
     ...lines,
     '',
     'GET is view-only. Only the on-page POST button mutates.',
@@ -56,10 +66,11 @@ export async function sendHitlEmail(opts: {
 
   const html = `
     <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;line-height:1.45;color:#111">
+      ${remindNote ? `<p style="color:#b45309;font-weight:700">${escapeHtml(remindNote)}</p>` : ''}
       <pre style="white-space:pre-wrap">${escapeHtml(lines.join('\n'))}</pre>
       <p style="margin:20px 0 8px"><a href="${escapeAttr(opts.approveUrl)}" style="display:inline-block;background:#f59e0b;color:#111;padding:12px 16px;font-weight:700;text-decoration:none">Open Approve card</a></p>
       <p style="margin:8px 0"><a href="${escapeAttr(opts.rejectUrl)}" style="color:#555">Open Hold / Reject card</a></p>
-      <p style="color:#666;font-size:12px">GET is view-only. Only the on-page POST button consumes the single-use nonce.</p>
+      <p style="color:#666;font-size:12px">GET is view-only. Only the on-page POST button consumes the single-use nonce. Links expire in 12h; reminders keep firing while the PR is open.</p>
     </div>
   `;
 
@@ -67,17 +78,18 @@ export async function sendHitlEmail(opts: {
     const { data, error } = await getResend().emails.send({
       from,
       to,
-      subject: hitlEmailSubject(opts.state),
+      subject: hitlEmailSubject(opts.state, { reminder: opts.reminder }),
       text,
       html,
       headers: {
-        Importance: opts.priorityPhone ? 'high' : 'normal',
-        'X-Priority': opts.priorityPhone ? '1' : '3',
+        Importance: opts.priorityPhone || opts.reminder ? 'high' : 'normal',
+        'X-Priority': opts.priorityPhone || opts.reminder ? '1' : '3',
         'X-CISO-HITL': '1',
+        'X-CISO-HITL-Reminder': opts.reminder ? '1' : '0',
         'X-Incident-Id': opts.state.incident_id,
       },
       tags: [
-        { name: 'campaign', value: 'ciso_hitl' },
+        { name: 'campaign', value: opts.reminder ? 'ciso_hitl_reminder' : 'ciso_hitl' },
         { name: 'severity', value: opts.state.severity },
       ],
     });

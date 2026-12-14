@@ -93,6 +93,12 @@ export interface SecurityRemediationState {
   hitl_status: HitlStatus;
   hitl_jti: string | null;
   hitl_jti_consumed: boolean;
+  /** Unix seconds — when current HITL tokens expire (HMAC `exp`). */
+  hitl_token_exp?: number | null;
+  /** ISO timestamp of last HITL email (initial or reminder). */
+  hitl_last_notified_at?: string | null;
+  /** Reminder emails sent after initial dispatch (0 = first page only). */
+  hitl_remind_count?: number;
   stage: PipelineStage;
   github_delivery_id: string | null;
   brief_lines: string[];
@@ -141,6 +147,9 @@ export function createInitialState(partial: {
     hitl_status: 'NOT_REQUIRED',
     hitl_jti: null,
     hitl_jti_consumed: false,
+    hitl_token_exp: null,
+    hitl_last_notified_at: null,
+    hitl_remind_count: 0,
     stage: 'INGESTED',
     github_delivery_id: partial.github_delivery_id ?? null,
     brief_lines: [],

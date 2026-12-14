@@ -5,6 +5,8 @@ import {
   verifyGitHubWebhookSignature,
 } from '@/lib/agentic-ops/github-webhook';
 import { createHitlTokenPair, verifyHitlToken } from '@/lib/agentic-ops/hitl-token';
+import { shouldRemindHitl } from '@/lib/agentic-ops/hitl-remind';
+import { hitlEmailSubject } from '@/lib/agentic-ops/email-hitl';
 import {
   classifyRuntimeReachability,
   validateDiffAllowlist,
@@ -91,6 +93,61 @@ describe('HITL token (H1/H3)', () => {
       preview_deployment_id: 'dpl',
     });
     expect(verifyHitlToken(pair.approveToken + 'x')).toBeNull();
+  });
+});
+
+describe('HITL remind eligibility', () => {
+  const base = {
+    stage: 'HITL_AWAITING' as const,
+    hitl_status: 'AWAITING_ABBA_DECISION' as const,
+    hitl_jti_consumed: false,
+    hitl_token_exp: 1,
+    hitl_last_notified_at: null as string | null,
+    source_event: 'dependabot_alert' as const,
+    patch_commit_sha: 'abc',
+  };
+
+  it('reminds when token expired and interval clear', () => {
+    const now = 1_000_000;
+    expect(shouldRemindHitl({ ...base, hitl_token_exp: now - 10 }, now, 3600).remind).toBe(
+      true
+    );
+  });
+
+  it('skips when token still valid', () => {
+    const now = 1_000_000;
+    expect(
+      shouldRemindHitl({ ...base, hitl_token_exp: now + 3600 }, now, 3600).reason
+    ).toBe('token_still_valid');
+  });
+
+  it('skips inside remind interval', () => {
+    const now = 1_000_000;
+    expect(
+      shouldRemindHitl(
+        {
+          ...base,
+          hitl_token_exp: now - 10,
+          hitl_last_notified_at: new Date((now - 60) * 1000).toISOString(),
+        },
+        now,
+        3600
+      ).reason
+    ).toBe('remind_interval');
+  });
+
+  it('reminder subject marks REMINDER', () => {
+    const subject = hitlEmailSubject(
+      {
+        incident_id: 'GHSA-vr58-973w-rrxh',
+        severity: 'high',
+        package: 'protobufjs',
+        ciso_triage_verdict: 'PATCH_REQUIRED',
+      } as never,
+      { reminder: true }
+    );
+    expect(subject).toContain('REMINDER');
+    expect(subject).toContain('GHSA-vr58-973w-rrxh');
   });
 });
 

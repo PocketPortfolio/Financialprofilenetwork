@@ -500,6 +500,7 @@ export async function dispatchHitlIfReady(
   const rejectUrl = `${origin}/api/agentic-ops/hitl?token=${encodeURIComponent(tokens.rejectToken)}`;
 
   const brief = buildBriefLines(state);
+  const notifiedAt = new Date().toISOString();
   const awaiting = await transitionStage(
     state.incident_id,
     ['OPS_PREPROD', 'P0_CONTAINMENT', 'HITL_AWAITING'],
@@ -508,6 +509,9 @@ export async function dispatchHitlIfReady(
       hitl_status: 'AWAITING_ABBA_DECISION',
       hitl_jti: tokens.jti,
       hitl_jti_consumed: false,
+      hitl_token_exp: tokens.exp,
+      hitl_last_notified_at: notifiedAt,
+      hitl_remind_count: 0,
       brief_lines: brief,
     }
   );
@@ -525,6 +529,7 @@ export async function dispatchHitlIfReady(
 
   await appendTrace(awaiting.trace_id, {
     event: 'hitl_dispatched',
+    hitl_token_exp: tokens.exp,
     ...(send.id ? { email_id: send.id } : {}),
     ...(send.to ? { email_to: send.to } : {}),
     ...(send.from ? { email_from: send.from } : {}),
