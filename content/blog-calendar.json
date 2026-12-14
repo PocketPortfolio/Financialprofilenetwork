@@ -1930,7 +1930,7 @@
     "date": "2026-12-14",
     "title": "Building a Local-First Financial App: Architecture Patterns",
     "slug": "building-a-local-first-financial-app-architecture-patterns",
-    "status": "pending",
+    "status": "published",
     "pillar": "technical",
     "keywords": [
       "json",
@@ -1940,7 +1940,8 @@
       "developer tools"
     ],
     "category": "deep-dive",
-    "scheduledTime": "09:00"
+    "scheduledTime": "09:00",
+    "publishedAt": "2026-12-14T09:00:40.565Z"
   },
   {
     "id": "week-50-post-2",
