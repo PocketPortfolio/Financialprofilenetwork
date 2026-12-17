@@ -140,7 +140,7 @@ export async function runGrowthEvalTick(opts?: {
     return { ok: false, detail: patched.detail, experiment: await getGrowthExperiment(state.experiment_id) };
   }
 
-  const gateResult = evaluateAllGates({
+  const gateResult = await evaluateAllGates({
     files: patched.files,
     claimText: `${hyp.hypothesis}\n${patched.files.join('\n')}`,
     skipAeoSsot: dryRun,

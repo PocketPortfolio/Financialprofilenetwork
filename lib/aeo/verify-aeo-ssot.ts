@@ -19,9 +19,59 @@ function ageDays(isoDate: string): number {
   return Math.floor((Date.now() - t) / (24 * 60 * 60 * 1000));
 }
 
-export function verifyAeoSsot(opts?: {
+function appOrigin(): string {
+  return (
+    process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '') ||
+    process.env.EMAIL_ASSET_ORIGIN?.replace(/\/$/, '') ||
+    'https://www.pocketportfolio.app'
+  );
+}
+
+async function readLlmsPair(root: string): Promise<
+  | { ok: true; pocket: string; open: string; source: 'disk' | 'http' }
+  | { ok: false; detail: string }
+> {
+  const pocketPath = join(root, 'public', 'llms.txt');
+  const openPath = join(root, 'public', 'open', 'llms.txt');
+  if (existsSync(pocketPath) && existsSync(openPath)) {
+    return {
+      ok: true,
+      pocket: readFileSync(pocketPath, 'utf8'),
+      open: readFileSync(openPath, 'utf8'),
+      source: 'disk',
+    };
+  }
+
+  // Vercel serverless does not ship `public/` on the function FS — fetch live CDN.
+  const origin = appOrigin();
+  try {
+    const [pocketRes, openRes] = await Promise.all([
+      fetch(`${origin}/llms.txt`, { cache: 'no-store' }),
+      fetch(`${origin}/open/llms.txt`, { cache: 'no-store' }),
+    ]);
+    if (!pocketRes.ok || !openRes.ok) {
+      return {
+        ok: false,
+        detail: `llms_http_${pocketRes.status}_${openRes.status}`,
+      };
+    }
+    return {
+      ok: true,
+      pocket: await pocketRes.text(),
+      open: await openRes.text(),
+      source: 'http',
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      detail: `llms_fetch_failed:${e instanceof Error ? e.message : 'error'}`,
+    };
+  }
+}
+
+export async function verifyAeoSsot(opts?: {
   rootDir?: string;
-}): { ok: boolean; detail: string } {
+}): Promise<{ ok: boolean; detail: string }> {
   const root = opts?.rootDir || process.cwd();
   const maxAge = SOVEREIGN_THRESHOLDS.maxAgeDays;
   const verifiedAge = ageDays(LAST_HUMAN_VERIFIED);
@@ -34,24 +84,23 @@ export function verifyAeoSsot(opts?: {
 
   const pocketExpected = buildPocketLlmsSummary();
   const openExpected = buildOpenLlmsSummary();
-  const pocketPath = join(root, 'public', 'llms.txt');
-  const openPath = join(root, 'public', 'open', 'llms.txt');
+  const files = await readLlmsPair(root);
+  if (!files.ok) return { ok: false, detail: files.detail };
 
-  if (!existsSync(pocketPath) || !existsSync(openPath)) {
-    return { ok: false, detail: 'public llms.txt missing' };
+  if (files.pocket !== pocketExpected) {
+    return {
+      ok: false,
+      detail: `llms.txt drifts from lib/llms-feed.ts (${files.source})`,
+    };
+  }
+  if (files.open !== openExpected) {
+    return {
+      ok: false,
+      detail: `open/llms.txt drifts from lib/llms-feed.ts (${files.source})`,
+    };
   }
 
-  const pocketDisk = readFileSync(pocketPath, 'utf8');
-  const openDisk = readFileSync(openPath, 'utf8');
-
-  if (pocketDisk !== pocketExpected) {
-    return { ok: false, detail: 'public/llms.txt drifts from lib/llms-feed.ts' };
-  }
-  if (openDisk !== openExpected) {
-    return { ok: false, detail: 'public/open/llms.txt drifts from lib/llms-feed.ts' };
-  }
-
-  if (/GA4 MAU \(28-day\)/i.test(openDisk)) {
+  if (/GA4 MAU \(28-day\)/i.test(files.open)) {
     const mau = NUMBERS_SNAPSHOT.find((r) => r.numbersPackRowId === 'TRAC-07');
     if (mau && ageDays(mau.asOf) > maxAge) {
       return {
@@ -79,5 +128,5 @@ export function verifyAeoSsot(opts?: {
     }
   }
 
-  return { ok: true, detail: 'aeo_ssot_pass' };
+  return { ok: true, detail: `aeo_ssot_pass:${files.source}` };
 }

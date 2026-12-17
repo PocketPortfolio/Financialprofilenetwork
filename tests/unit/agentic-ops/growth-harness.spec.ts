@@ -160,14 +160,14 @@ describe('growth HITL + cron contracts', () => {
 
   it('gates reject denylist and pass clean claim text', async () => {
     const { evaluateAllGates } = await import('@/lib/agentic-ops/growth/gates');
-    const bad = evaluateAllGates({
+    const bad = await evaluateAllGates({
       files: ['middleware.ts'],
       claimText: 'safe copy',
       skipAeoSsot: true,
       previewOk: true,
     });
     expect(bad.ok).toBe(false);
-    const good = evaluateAllGates({
+    const good = await evaluateAllGates({
       files: ['lib/aeo/open-buyer-diligence.ts'],
       claimText: 'Buyer diligence ZDR vs edge',
       skipAeoSsot: true,

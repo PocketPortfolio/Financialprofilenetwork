@@ -29,11 +29,11 @@ export function runSection6bGate(text: string): {
   };
 }
 
-export function runAeoSsotGate(opts?: { skip?: boolean }): {
+export async function runAeoSsotGate(opts?: { skip?: boolean }): Promise<{
   ok: boolean;
   gates: Partial<GrowthGates>;
   detail: string;
-} {
+}> {
   if (opts?.skip || process.env.GROWTH_SKIP_AEO_SSOT === '1') {
     return {
       ok: true,
@@ -41,12 +41,12 @@ export function runAeoSsotGate(opts?: { skip?: boolean }): {
       detail: 'aeo_ssot_skipped_dry_run',
     };
   }
-  // In-process check — Vercel serverless has no ts-node for `npm run verify:aeo-ssot`.
-  const r = verifyAeoSsot();
+  // In-process / HTTP check — Vercel serverless has no ts-node and no public/ FS.
+  const r = await verifyAeoSsot();
   return {
     ok: r.ok,
     gates: { verify_aeo_ssot: r.ok ? 'PASS' : 'FAIL' },
-    detail: r.ok ? 'aeo_ssot_pass' : `aeo_ssot_fail:${r.detail.slice(0, 200)}`,
+    detail: r.ok ? r.detail : `aeo_ssot_fail:${r.detail.slice(0, 200)}`,
   };
 }
 
@@ -64,12 +64,12 @@ export function runFreezeGate(): {
   };
 }
 
-export function evaluateAllGates(opts: {
+export async function evaluateAllGates(opts: {
   files: string[];
   claimText: string;
   skipAeoSsot?: boolean;
   previewOk?: boolean;
-}): { ok: boolean; gates: GrowthGates; details: string[] } {
+}): Promise<{ ok: boolean; gates: GrowthGates; details: string[] }> {
   const details: string[] = [];
   const gates: GrowthGates = {
     allowed_parameter_scope: 'PENDING',
@@ -88,7 +88,7 @@ export function evaluateAllGates(opts: {
   Object.assign(gates, sixb.gates);
   details.push(sixb.detail);
 
-  const aeo = runAeoSsotGate({ skip: opts.skipAeoSsot });
+  const aeo = await runAeoSsotGate({ skip: opts.skipAeoSsot });
   Object.assign(gates, aeo.gates);
   details.push(aeo.detail);
 
