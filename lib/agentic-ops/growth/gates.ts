@@ -1,4 +1,4 @@
-import { spawnSync } from 'child_process';
+import { verifyAeoSsot } from '../../aeo/verify-aeo-ssot';
 import { assertGrowthDiffScope, lintSection6bClaims } from './scope';
 import { isChangeFreezeActive } from '../business-ops-calendar';
 import type { GrowthExperimentState, GrowthGates } from './types';
@@ -41,17 +41,12 @@ export function runAeoSsotGate(opts?: { skip?: boolean }): {
       detail: 'aeo_ssot_skipped_dry_run',
     };
   }
-  const r = spawnSync('npm', ['run', 'verify:aeo-ssot'], {
-    cwd: process.cwd(),
-    encoding: 'utf8',
-    shell: true,
-    timeout: 120_000,
-  });
-  const ok = r.status === 0;
+  // In-process check — Vercel serverless has no ts-node for `npm run verify:aeo-ssot`.
+  const r = verifyAeoSsot();
   return {
-    ok,
-    gates: { verify_aeo_ssot: ok ? 'PASS' : 'FAIL' },
-    detail: ok ? 'aeo_ssot_pass' : `aeo_ssot_fail:${(r.stderr || r.stdout || '').slice(0, 200)}`,
+    ok: r.ok,
+    gates: { verify_aeo_ssot: r.ok ? 'PASS' : 'FAIL' },
+    detail: r.ok ? 'aeo_ssot_pass' : `aeo_ssot_fail:${r.detail.slice(0, 200)}`,
   };
 }
 
