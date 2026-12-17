@@ -1948,7 +1948,7 @@
     "date": "2026-12-17",
     "title": "The Road to 1.0: What We've Learned",
     "slug": "the-road-to-1-0-what-we-ve-learned",
-    "status": "pending",
+    "status": "published",
     "pillar": "product",
     "keywords": [
       "sovereign sync",
@@ -1958,7 +1958,8 @@
       "we've"
     ],
     "category": "deep-dive",
-    "scheduledTime": "09:00"
+    "scheduledTime": "09:00",
+    "publishedAt": "2026-12-17T09:00:43.832Z"
   },
   {
     "id": "week-51-post-1",
