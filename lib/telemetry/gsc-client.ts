@@ -169,6 +169,85 @@ export async function fetchGscTelemetryForSite(siteUrl: string, days = 28): Prom
   };
 }
 
+export type GscPagePathMetric = {
+  path: string;
+  impressions: number;
+  clicks: number;
+  position: number;
+  ctr: number;
+};
+
+/**
+ * Page-dimension rows for Growth harness seed paths (7d default).
+ * Matches path prefix against GSC page URLs (strips origin).
+ */
+export async function fetchGscPathMetrics(
+  siteUrl: string,
+  pathPrefixes: string[],
+  days = 7
+): Promise<GscPagePathMetric[]> {
+  const token = await getGrowthGoogleAccessToken();
+  const { startDate, endDate } = dateWindow(days);
+  const json = await gscAnalyticsQuery(token, siteUrl, {
+    startDate,
+    endDate,
+    dimensions: ['page'],
+    rowLimit: 250,
+    dataState: 'all',
+  });
+
+  const prefixes = pathPrefixes.map((p) => (p.startsWith('/') ? p : `/${p}`));
+  const byPath = new Map<string, GscPagePathMetric>();
+
+  for (const row of json.rows ?? []) {
+    const page = String(row.keys?.[0] ?? '');
+    const pathOnly = page.replace(/^https?:\/\/[^/]+/i, '') || page;
+    const pathNoQuery = pathOnly.split('?')[0] || '/';
+    const match = prefixes.find(
+      (p) => pathNoQuery === p || pathNoQuery.startsWith(`${p}/`) || pathNoQuery.startsWith(p)
+    );
+    if (!match) continue;
+    const impressions = row.impressions ?? 0;
+    const clicks = row.clicks ?? 0;
+    const position = row.position ?? 0;
+    const prev = byPath.get(match);
+    if (!prev) {
+      byPath.set(match, {
+        path: match,
+        impressions,
+        clicks,
+        position,
+        ctr: impressions > 0 ? clicks / impressions : 0,
+      });
+      continue;
+    }
+    const nextImpr = prev.impressions + impressions;
+    const nextClicks = prev.clicks + clicks;
+    const nextPos =
+      nextImpr > 0
+        ? (prev.position * prev.impressions + position * impressions) / nextImpr
+        : prev.position;
+    byPath.set(match, {
+      path: match,
+      impressions: nextImpr,
+      clicks: nextClicks,
+      position: nextPos,
+      ctr: nextImpr > 0 ? nextClicks / nextImpr : 0,
+    });
+  }
+
+  return prefixes.map(
+    (p) =>
+      byPath.get(p) || {
+        path: p,
+        impressions: 0,
+        clicks: 0,
+        position: 0,
+        ctr: 0,
+      }
+  );
+}
+
 /** Pocket Portfolio GSC (default property). */
 export async function fetchGscTelemetry(days = 28): Promise<GscTelemetry> {
   return fetchGscTelemetryForSite(gscPocketSiteUrl(), days);

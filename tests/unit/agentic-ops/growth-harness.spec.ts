@@ -158,6 +158,23 @@ describe('growth HITL + cron contracts', () => {
     expect(hit?.requestMethod).toBe('GET');
   });
 
+  it('mutates Open buyer diligence heading for buyer_noun_h2', async () => {
+    const { mutateAllowlistedFile } = await import('@/lib/agentic-ops/growth/patch');
+    const src = `export const OPEN_BUYER_DILIGENCE = {
+  heading: 'Private AI for client portfolio data: ZDR vs single-tenant VPC vs edge context compilation',
+  intro: 'Wealth managers evaluating AI on client holdings usually compare three deployment patterns.',
+} as const;`;
+    const next = mutateAllowlistedFile({
+      path: 'lib/aeo/open-buyer-diligence.ts',
+      content: src,
+      parameterClass: 'buyer_noun_h2',
+      experimentId: 'GRO-TEST-1',
+    });
+    expect(next.changed).toBe(true);
+    expect(next.content).toContain('CISO / CTO diligence');
+    expect(next.content).toContain('growth-harness:GRO-TEST-1');
+  });
+
   it('gates reject denylist and pass clean claim text', async () => {
     const { evaluateAllGates } = await import('@/lib/agentic-ops/growth/gates');
     const bad = await evaluateAllGates({

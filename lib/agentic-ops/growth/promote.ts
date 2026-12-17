@@ -1,4 +1,4 @@
-import { getBranchHeadSha } from '../github-api';
+import { getBranchHeadSha, mergeBranchToMain } from '../github-api';
 import {
   appendGrowthTrace,
   getGrowthExperiment,
@@ -32,6 +32,10 @@ async function pingIndexNow(url: string): Promise<{ ok: boolean; detail: string 
   }
 }
 
+function isDryPatchSha(sha: string | null | undefined): boolean {
+  return Boolean(sha && sha.startsWith('dry'));
+}
+
 export async function promoteGrowthAfterApproval(
   experimentId: string
 ): Promise<{ ok: boolean; detail: string; state?: GrowthExperimentState }> {
@@ -41,28 +45,32 @@ export async function promoteGrowthAfterApproval(
     return { ok: false, detail: `wrong_stage:${state.stage}` };
   }
 
-  // TOCTOU: if live branch exists, HEAD must match patch sha when write mode used
-  if (
-    state.branch &&
-    state.patch_commit_sha &&
-    process.env.AGENTIC_OPS_GROWTH_WRITE === '1' &&
-    !state.patch_commit_sha.startsWith('dry')
-  ) {
-    const head = await getBranchHeadSha(state.branch);
-    if (head && head !== state.patch_commit_sha) {
-      const failed = await transitionGrowthStage(experimentId, ['APPROVED'], {
-        stage: 'FAILED',
-        error: `toctou_sha_mismatch:${head.slice(0, 10)}`,
-      });
-      return { ok: false, detail: 'toctou_sha_mismatch', state: failed || undefined };
-    }
+  if (state.source === 'synthetic_dry_run' || isDryPatchSha(state.patch_commit_sha)) {
+    const pending = await transitionGrowthStage(
+      experimentId,
+      ['APPROVED', 'HITL_AWAITING'],
+      {
+        stage: 'APPROVED_PENDING_MERGE',
+        hitl_status: 'APPROVED',
+        error: 'dry_patch_cannot_ship',
+      }
+    );
+    await appendGrowthTrace(state.trace_id, {
+      event: 'growth_approved_pending_merge',
+      reason: 'dry_or_synthetic_patch',
+    });
+    return {
+      ok: true,
+      detail: 'approved_pending_merge_dry_patch',
+      state: pending || undefined,
+    };
   }
 
   const allowMerge =
     process.env.AGENTIC_OPS_ALLOW_AUTO_MERGE === '1' ||
     process.env.AGENTIC_OPS_ALLOW_AUTO_MERGE === 'true';
 
-  if (!allowMerge || state.source === 'synthetic_dry_run') {
+  if (!allowMerge) {
     const pending = await transitionGrowthStage(
       experimentId,
       ['APPROVED', 'HITL_AWAITING'],
@@ -74,13 +82,49 @@ export async function promoteGrowthAfterApproval(
     );
     await appendGrowthTrace(state.trace_id, {
       event: 'growth_approved_pending_merge',
-      reason: state.source === 'synthetic_dry_run' ? 'dry_run' : 'auto_merge_off',
+      reason: 'auto_merge_off',
     });
     return {
       ok: true,
       detail: 'approved_pending_merge',
       state: pending || undefined,
     };
+  }
+
+  if (
+    state.branch &&
+    state.patch_commit_sha &&
+    process.env.AGENTIC_OPS_GROWTH_WRITE === '1'
+  ) {
+    const head = await getBranchHeadSha(state.branch);
+    if (head && head !== state.patch_commit_sha) {
+      const failed = await transitionGrowthStage(experimentId, ['APPROVED'], {
+        stage: 'FAILED',
+        error: `toctou_sha_mismatch:${head.slice(0, 10)}`,
+      });
+      return { ok: false, detail: 'toctou_sha_mismatch', state: failed || undefined };
+    }
+  }
+
+  if (!state.branch || !state.patch_commit_sha) {
+    return { ok: false, detail: 'missing_branch_or_sha' };
+  }
+
+  const merged = await mergeBranchToMain({
+    branch: state.branch,
+    commitMessage: `growth(hitl): ${state.experiment_id} · ${state.parameter_class} · Abba approved`,
+  });
+
+  if (!merged.ok) {
+    const failed = await transitionGrowthStage(experimentId, ['APPROVED', 'HITL_AWAITING'], {
+      stage: 'FAILED',
+      error: merged.detail,
+    });
+    await appendGrowthTrace(state.trace_id, {
+      event: 'growth_merge_failed',
+      detail: merged.detail,
+    });
+    return { ok: false, detail: merged.detail, state: failed || undefined };
   }
 
   const index = await pingIndexNow(state.target_url);
@@ -90,7 +134,7 @@ export async function promoteGrowthAfterApproval(
 
   const promoted = await transitionGrowthStage(experimentId, ['APPROVED', 'APPROVED_PENDING_MERGE'], {
     stage: 'PROMOTED',
-    deploy_sha: state.patch_commit_sha,
+    deploy_sha: merged.mergeSha || state.patch_commit_sha,
     cooldown_until: cooldown,
     attribution: {
       ...state.attribution,
@@ -101,11 +145,17 @@ export async function promoteGrowthAfterApproval(
 
   await appendGrowthTrace(state.trace_id, {
     event: 'growth_promoted',
+    merge: merged.detail,
+    merge_sha: merged.mergeSha,
     indexnow: index.detail,
     cooldown_until: cooldown,
   });
 
-  return { ok: true, detail: 'promoted', state: promoted || undefined };
+  return {
+    ok: true,
+    detail: merged.detail === 'already_on_main' ? 'promoted_already_on_main' : 'promoted_merged',
+    state: promoted || undefined,
+  };
 }
 
 export async function rejectGrowthAfterHitl(

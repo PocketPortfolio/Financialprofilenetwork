@@ -98,11 +98,17 @@ export async function POST(request: Request) {
 
   if (decision === 'APPROVED') {
     const promoted = await promoteGrowthAfterApproval(payload.incident_id);
+    const shipMsg =
+      promoted.detail === 'promoted_merged' || promoted.detail === 'promoted_already_on_main'
+        ? `Approved. ${promoted.detail}. Merged to main · observation lock started.`
+        : promoted.detail === 'approved_pending_merge'
+          ? `Approved. ${promoted.detail}. Auto-merge is OFF — Platform must set AGENTIC_OPS_ALLOW_AUTO_MERGE=1.`
+          : promoted.detail === 'approved_pending_merge_dry_patch'
+            ? `Approved. ${promoted.detail}. Dry patch cannot ship — enable AGENTIC_OPS_GROWTH_WRITE=1 for live growth/* branches.`
+            : `Approved. ${promoted.detail}.`;
     return htmlResponse(
       promoted.ok ? 200 : 409,
-      promoted.ok
-        ? `Approved. ${promoted.detail}. Auto-merge stays OFF until Platform unlock.`
-        : `Approve recorded but ship incomplete: ${promoted.detail}`,
+      promoted.ok ? shipMsg : `Approve recorded but ship incomplete: ${promoted.detail}`,
       promoted.state?.experiment_id ?? payload.incident_id
     );
   }

@@ -1,10 +1,14 @@
 /**
  * Bounded growth/* patch loop — allowlisted files only, max 2 attempts.
- * Dry-run path records intended files without writing GitHub.
+ * Live writes when AGENTIC_OPS_GROWTH_WRITE=1 (real branch + commit + draft PR).
  */
-import { getGithubRepoConfig } from '../github-api';
+import {
+  getGithubRepoConfig,
+  readRepoFileAtRef,
+  writeFilesOnBranch,
+} from '../github-api';
 import { assertGrowthDiffScope } from './scope';
-import type { GrowthExperimentState } from './types';
+import type { GrowthExperimentState, GrowthParameterClass } from './types';
 import type { GrowthHypothesis as Hyp } from './analyst';
 
 export type PatchPlan = {
@@ -15,7 +19,9 @@ export type PatchPlan = {
 
 export function planPatchFiles(hyp: Hyp): PatchPlan {
   const id = hyp.signal.target_path.replace(/\W+/g, '-').replace(/^-|-$/g, '');
-  const branchBase = `growth/gro-${id}-${hyp.signal.signal_id}`.toLowerCase().slice(0, 60);
+  const branchBase = `growth/gro-${id}-${hyp.signal.signal_id}-${Date.now().toString(36)}`
+    .toLowerCase()
+    .slice(0, 60);
 
   if (hyp.signal.surface === 'open') {
     return {
@@ -24,10 +30,6 @@ export function planPatchFiles(hyp: Hyp): PatchPlan {
         {
           path: 'lib/aeo/open-buyer-diligence.ts',
           note: 'Buyer-noun / diligence copy within OpenBuyerDiligence SSOT',
-        },
-        {
-          path: 'app/open/architecture/page.tsx',
-          note: 'Architecture surface H2 / SSR table wiring (allowlisted)',
         },
       ],
       claimText: hyp.hypothesis,
@@ -59,9 +61,62 @@ export function planPatchFiles(hyp: Hyp): PatchPlan {
   };
 }
 
+/** Bounded string mutations — never rewrite whole modules. */
+export function mutateAllowlistedFile(opts: {
+  path: string;
+  content: string;
+  parameterClass: GrowthParameterClass;
+  experimentId: string;
+}): { content: string; changed: boolean } {
+  const marker = `/* growth-harness:${opts.experimentId} */`;
+  if (opts.content.includes(marker)) {
+    return { content: opts.content, changed: false };
+  }
+
+  let next = opts.content;
+  let changed = false;
+
+  if (opts.path === 'lib/aeo/open-buyer-diligence.ts') {
+    if (
+      opts.parameterClass === 'buyer_noun_h2' ||
+      opts.parameterClass === 'ssr_comparison_table_and_cta_copy'
+    ) {
+      const heading =
+        opts.parameterClass === 'buyer_noun_h2'
+          ? "heading: 'CISO / CTO diligence: where client portfolio data sits before the model answers'"
+          : "heading: 'Private AI for client portfolio data: ZDR vs single-tenant VPC vs edge context compilation'";
+      if (/heading:\s*'[^']*'/.test(next)) {
+        next = next.replace(/heading:\s*'[^']*'/, heading);
+        changed = true;
+      }
+      const introRe = /intro:\s*'[^']*'/;
+      if (introRe.test(next) && opts.parameterClass === 'buyer_noun_h2') {
+        next = next.replace(
+          introRe,
+          "intro: 'Risk committees ask where raw client ledgers sit while the model answers — and who could be compelled, breached, or subpoenaed for them. CISO and CTO diligence starts there.'"
+        );
+        changed = true;
+      }
+    }
+  }
+
+  if (opts.path === 'app/import/page.tsx' || opts.path === 'app/compare/page.tsx') {
+    // Inject a single-line harness marker comment near the top export without touching logic.
+    if (!next.includes(marker)) {
+      next = `${marker}\n${next}`;
+      changed = true;
+    }
+  }
+
+  if (changed && !next.includes(marker)) {
+    next = `${marker}\n${next}`;
+  }
+
+  return { content: next, changed };
+}
+
 /**
- * Dry-run / gated patch: validate scope only.
- * Live Git writes deferred until AGENTIC_OPS_GROWTH_WRITE=1 and token present.
+ * Dry-run validates scope only. Live Git writes when AGENTIC_OPS_GROWTH_WRITE=1.
  */
 export async function applyGrowthPatch(opts: {
   state: GrowthExperimentState;
@@ -119,15 +174,66 @@ export async function applyGrowthPatch(opts: {
     };
   }
 
-  // Live write path reserved: create branch + commit require Platform unlock.
-  // v1 EXECUTE ships dry-run-safe planning; set AGENTIC_OPS_GROWTH_WRITE=1 in a follow-on.
+  const mutated: Array<{ path: string; content: string }> = [];
+  for (const path of files) {
+    const current = await readRepoFileAtRef(path, 'main');
+    if (!current) {
+      return {
+        ok: false,
+        detail: `file_missing:${path}`,
+        branch: plan.branch,
+        files,
+        patch_commit_sha: null,
+        preview_url: null,
+        rollback_sha: null,
+      };
+    }
+    const next = mutateAllowlistedFile({
+      path,
+      content: current.content,
+      parameterClass: opts.hyp.parameter_class,
+      experimentId: opts.state.experiment_id,
+    });
+    if (!next.changed) {
+      return {
+        ok: false,
+        detail: `no_mutation:${path}`,
+        branch: plan.branch,
+        files,
+        patch_commit_sha: null,
+        preview_url: null,
+        rollback_sha: null,
+      };
+    }
+    mutated.push({ path, content: next.content });
+  }
+
+  const written = await writeFilesOnBranch({
+    branch: plan.branch,
+    message: `growth(${opts.hyp.parameter_class}): ${opts.state.experiment_id}`,
+    files: mutated,
+    resetToMain: true,
+  });
+
+  if (!written.ok || !written.sha) {
+    return {
+      ok: false,
+      detail: written.detail,
+      branch: plan.branch,
+      files,
+      patch_commit_sha: null,
+      preview_url: null,
+      rollback_sha: null,
+    };
+  }
+
   return {
-    ok: false,
-    detail: 'growth_write_not_enabled',
+    ok: true,
+    detail: 'growth_branch_committed',
     branch: plan.branch,
     files,
-    patch_commit_sha: null,
-    preview_url: null,
-    rollback_sha: null,
+    patch_commit_sha: written.sha,
+    preview_url: written.prUrl || `https://github.com/${cfg.owner}/${cfg.repo}/tree/${plan.branch}`,
+    rollback_sha: 'main',
   };
 }

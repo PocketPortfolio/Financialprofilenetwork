@@ -732,6 +732,96 @@ export function getGithubRepoConfig(): { token: string; owner: string; repo: str
   return githubConfig();
 }
 
+/** Growth harness: create/reset branch from main, commit allowlisted files, open draft PR. */
+export async function writeFilesOnBranch(opts: {
+  branch: string;
+  message: string;
+  files: Array<{ path: string; content: string }>;
+  resetToMain?: boolean;
+}): Promise<{ ok: boolean; sha?: string; detail: string; prUrl?: string }> {
+  const cfg = githubConfig();
+  if (!cfg) return { ok: false, detail: 'github_token_missing' };
+  const ensured = await ensureBranchFromMain(cfg, opts.branch, {
+    resetToMain: opts.resetToMain ?? true,
+  });
+  if (!ensured.ok) return { ok: false, detail: ensured.detail };
+  const committed = await commitFilesToBranch({
+    cfg,
+    branch: opts.branch,
+    message: opts.message,
+    files: opts.files,
+  });
+  if (!committed.ok) return committed;
+
+  const list = await gh(
+    `/repos/${cfg.owner}/${cfg.repo}/pulls?state=open&head=${cfg.owner}:${opts.branch}&base=main&per_page=5`,
+    { token: cfg.token }
+  );
+  let prUrl: string | undefined;
+  if (list.ok) {
+    const existing = (await list.json()) as Array<{ html_url?: string }>;
+    prUrl = existing[0]?.html_url;
+  }
+  if (!prUrl) {
+    const create = await gh(`/repos/${cfg.owner}/${cfg.repo}/pulls`, {
+      token: cfg.token,
+      method: 'POST',
+      body: JSON.stringify({
+        title: opts.message.slice(0, 72),
+        head: opts.branch,
+        base: 'main',
+        body: `Growth Engineer Harness patch on \`${opts.branch}\`.\n\nDo not merge manually — Growth HITL Approve owns ship.`,
+        draft: true,
+      }),
+    });
+    if (create.ok) {
+      const pr = (await create.json()) as { html_url?: string };
+      prUrl = pr.html_url;
+    }
+  }
+
+  return { ok: true, sha: committed.sha, detail: 'growth_branch_committed', prUrl };
+}
+
+export async function readRepoFileAtRef(
+  path: string,
+  ref: string
+): Promise<{ content: string; sha: string } | null> {
+  const cfg = githubConfig();
+  if (!cfg) return null;
+  return fetchFileContent(cfg, path, ref);
+}
+
+export async function mergeBranchToMain(opts: {
+  branch: string;
+  commitMessage: string;
+}): Promise<{ ok: boolean; detail: string; mergeSha?: string }> {
+  const cfg = githubConfig();
+  if (!cfg) return { ok: false, detail: 'github_token_missing' };
+  try {
+    const res = await gh(`/repos/${cfg.owner}/${cfg.repo}/merges`, {
+      token: cfg.token,
+      method: 'POST',
+      body: JSON.stringify({
+        base: 'main',
+        head: opts.branch,
+        commit_message: opts.commitMessage,
+      }),
+    });
+    if (res.status === 204) {
+      return { ok: true, detail: 'already_on_main' };
+    }
+    if (!res.ok && res.status !== 201) {
+      const body = await res.text().catch(() => '');
+      return { ok: false, detail: `merge_${res.status}:${body.slice(0, 180)}` };
+    }
+    const json = (await res.json().catch(() => ({}))) as { sha?: string };
+    return { ok: true, detail: 'merged_to_main', mergeSha: json.sha };
+  } catch (e) {
+    return { ok: false, detail: e instanceof Error ? e.message : 'merge_exception' };
+  }
+}
+
 /** Vercel→GitHub deployments often set `ref` to the commit SHA, not `sec/*`. */
 export function looksLikeGitSha(ref: string): boolean {
   return /^[0-9a-f]{7,40}$/i.test(ref.trim());
