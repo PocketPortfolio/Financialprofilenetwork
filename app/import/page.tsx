@@ -1,3 +1,4 @@
+/* growth-harness:GRO-2026-12-17-4c530efc */
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { generateMetadata as genMeta } from '@/app/lib/seo/meta';
