@@ -1966,7 +1966,7 @@
     "date": "2026-12-21",
     "title": "The January Effect: Fact or Fiction?",
     "slug": "the-january-effect-fact-or-fiction",
-    "status": "pending",
+    "status": "published",
     "pillar": "market",
     "keywords": [
       "investment strategy",
@@ -1976,7 +1976,8 @@
       "january"
     ],
     "category": "deep-dive",
-    "scheduledTime": "09:00"
+    "scheduledTime": "09:00",
+    "publishedAt": "2026-12-21T09:00:46.270Z"
   },
   {
     "id": "week-51-post-2",
