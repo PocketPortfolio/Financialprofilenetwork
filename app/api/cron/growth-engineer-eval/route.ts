@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server';
 import { verifyVercelCron } from '@/lib/cron/verify-vercel-cron';
+import { runGrowthMaintenance } from '@/lib/agentic-ops/growth/loop';
 import { runGrowthEvalTick } from '@/lib/agentic-ops/growth/pipeline';
 
 export const runtime = 'nodejs';
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 /**
  * Growth Engineer Harness — 6h telemetry evaluator.
- * One experiment per tick. HITL briefs → ceo@ (cap 2/day).
+ * Maintenance first (repair false locks, 72h/7d readouts, HITL remind/expire),
+ * then one live experiment. HITL briefs → ceo@ (cap 2/day).
  */
 export async function GET(request: Request) {
   const auth = verifyVercelCron(request);
@@ -16,11 +18,11 @@ export async function GET(request: Request) {
   }
 
   try {
-    const forceSeed = process.env.GROWTH_FORCE_SEED === '1';
+    const maintenance = await runGrowthMaintenance();
     const result = await runGrowthEvalTick({
       dryRun: false,
-      forceSeed,
-      fixtureTelemetry: forceSeed,
+      forceSeed: false,
+      fixtureTelemetry: process.env.GROWTH_TELEMETRY_FIXTURE === '1',
     });
 
     return NextResponse.json({
@@ -28,6 +30,10 @@ export async function GET(request: Request) {
       detail: result.detail,
       experiment_id: result.experiment?.experiment_id ?? null,
       stage: result.experiment?.stage ?? null,
+      target_path: result.experiment?.target_path ?? null,
+      preview_url: result.experiment?.preview_url ?? null,
+      patch_commit_sha: result.experiment?.patch_commit_sha ?? null,
+      maintenance,
       tick_limit: 1,
     });
   } catch (e) {

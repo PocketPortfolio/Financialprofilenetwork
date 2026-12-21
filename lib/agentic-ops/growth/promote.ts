@@ -8,8 +8,10 @@ import { suppressHypothesis, applyReadoutToMemory, scoreCommercialLift } from '.
 import type { GrowthExperimentState } from './types';
 
 async function pingIndexNow(url: string): Promise<{ ok: boolean; detail: string }> {
-  const key = process.env.INDEXNOW_KEY?.trim();
-  if (!key) return { ok: false, detail: 'indexnow_key_missing' };
+  const key =
+    process.env.INDEXNOW_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_INDEXNOW_KEY?.trim() ||
+    '96bbab64144d89d74c13cf24be3d38f5';
   try {
     const res = await fetch('https://api.indexnow.org/indexnow', {
       method: 'POST',

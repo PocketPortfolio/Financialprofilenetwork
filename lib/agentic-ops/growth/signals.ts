@@ -27,15 +27,16 @@ export function evalS1(m: PathMetrics): boolean {
   return m.impressions_7d >= 50 && m.position_avg >= 11 && m.position_avg <= 26 && m.clicks_7d <= 2;
 }
 
-/** S2: zero-conversion B2B on architecture (leads over 72h ≈ leads_7d proxy) */
+/** S2: zero-conversion B2B on architecture / learn (leads over 72h ≈ leads_7d proxy) */
 export function evalS2(m: PathMetrics, surface: GrowthSurface): boolean {
-  return surface === 'open' && m.path.startsWith('/architecture') && m.leads_7d === 0;
+  if (surface !== 'open' || m.leads_7d !== 0) return false;
+  return m.path.startsWith('/architecture') || m.path === '/learn' || m.path.startsWith('/learn');
 }
 
 /** S3: AI referral drop — needs WoW baseline; v1 fires only if ai_sessions provided as current=0 with prior flag */
 export function evalS3(m: PathMetrics, wowDropPct?: number): boolean {
   if (wowDropPct == null) return false;
-  return m.ai_sessions_7d >= 0 && wowDropPct >= 40 && m.ai_sessions_7d + 20 >= 20;
+  return wowDropPct >= 40;
 }
 
 /** S4: citation drought — needs Marketing matrix; v1 silent unless env provides count */
@@ -114,30 +115,32 @@ export function detectSignals(
         'firestore_b2b_lead_rate',
         0,
         `0 Firestore leads on ${m.path} (72h/7d proxy)`,
-        5
+        m.path.startsWith('/architecture') ? 5 : 4
       );
     }
-    if (evalS3(m, opts?.aiWowDropPct)) {
+    const wow = opts?.aiWowDropPct ?? snapshot.ai_wow_drop_pct ?? undefined;
+    const uncited = opts?.citationUncited ?? snapshot.citation_uncited_engines ?? undefined;
+    if (m.path.startsWith('/architecture') && evalS3(m, wow ?? undefined)) {
       push(
         'S3',
         'aeo_retrieval',
         'ai_referral_sessions_wow',
-        opts?.aiWowDropPct ?? 0,
+        wow ?? 0,
         `AI sessions WoW drop ≥40%`,
         3
       );
     }
-    if (evalS4(opts?.citationUncited)) {
+    if (m.path.startsWith('/architecture') && evalS4(uncited ?? undefined)) {
       push(
         'S4',
         'aeo_retrieval',
         'citation_drought',
-        opts?.citationUncited ?? 0,
+        uncited ?? 0,
         `Uncited on ≥4/5 engines`,
         4
       );
     }
-    if (evalS5(opts?.aeoSsotWouldFail)) {
+    if (m.path.startsWith('/architecture') && evalS5(opts?.aeoSsotWouldFail)) {
       push('S5', 'aeo_retrieval', 'aeo_ssot_drift', 1, 'verify:aeo-ssot would fail', 1);
     }
     if (evalS6(m)) {

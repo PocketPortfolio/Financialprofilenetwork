@@ -248,6 +248,83 @@ async function fetchSiteTelemetry(preferredSiteUrl: string, days: number): Promi
   };
 }
 
+export type BingPagePathMetric = {
+  path: string;
+  impressions: number;
+  clicks: number;
+  position: number;
+};
+
+type BingPageStat = {
+  Query?: string;
+  Url?: string;
+  Clicks?: number;
+  Impressions?: number;
+  AvgImpressionPosition?: number;
+  Date?: string;
+};
+
+function pathFromBingUrl(raw: string): string {
+  try {
+    const u = new URL(raw.startsWith('http') ? raw : `https://example.invalid${raw}`);
+    return (u.pathname || '/').split('?')[0] || '/';
+  } catch {
+    const stripped = raw.replace(/^https?:\/\/[^/]+/i, '');
+    return (stripped.split('?')[0] || '/').replace(/\/$/, '') || '/';
+  }
+}
+
+/** Best-effort page-dimension stats for Growth seed paths. */
+export async function fetchBingPathMetrics(
+  preferredSiteUrl: string,
+  pathPrefixes: string[],
+  days = 7
+): Promise<BingPagePathMetric[]> {
+  if (!bingConfigured()) return [];
+  const prefixes = pathPrefixes.map((p) => (p.startsWith('/') ? p : `/${p}`));
+  let rows: BingPageStat[] = [];
+  let lastErr: Error | null = null;
+  for (const candidate of siteUrlFallbacks(preferredSiteUrl)) {
+    try {
+      rows = await bingJsonGet<BingPageStat>('GetPageStats', candidate);
+      lastErr = null;
+      break;
+    } catch (e) {
+      lastErr = e as Error;
+    }
+  }
+  if (lastErr && rows.length === 0) throw lastErr;
+
+  const byPath = new Map<string, BingPagePathMetric>();
+  for (const row of rows) {
+    if (!withinDays(parseBingDate(row.Date), days)) continue;
+    const raw = String(row.Url || row.Query || '');
+    if (!raw) continue;
+    const path = pathFromBingUrl(raw);
+    const match = prefixes.find((p) => path === p || (p === '/import' && path.startsWith('/import/')));
+    if (!match) continue;
+    const impressions = Number(row.Impressions) || 0;
+    const clicks = Number(row.Clicks) || 0;
+    const position = Number(row.AvgImpressionPosition) || 0;
+    const prev = byPath.get(match);
+    if (!prev) {
+      byPath.set(match, { path: match, impressions, clicks, position });
+      continue;
+    }
+    const nextImpr = prev.impressions + impressions;
+    byPath.set(match, {
+      path: match,
+      impressions: nextImpr,
+      clicks: prev.clicks + clicks,
+      position:
+        nextImpr > 0
+          ? (prev.position * prev.impressions + position * impressions) / nextImpr
+          : prev.position,
+    });
+  }
+  return prefixes.map((p) => byPath.get(p) || { path: p, impressions: 0, clicks: 0, position: 0 });
+}
+
 export async function fetchBingTelemetry(days = 28): Promise<BingTelemetryBundle> {
   const note =
     'Bing Web+Chat traffic (Copilot retrieval surface). Agents do not read this API — they crawl public HTML/llms.txt indexed by Bing.';

@@ -10,6 +10,7 @@ import {
   ingestAndStartPipeline,
 } from '@/lib/agentic-ops/pipeline';
 import { remindStaleHitlIncidents } from '@/lib/agentic-ops/hitl-remind';
+import { remindStaleGrowthHitl } from '@/lib/agentic-ops/growth/hitl-remind';
 import { getIncident, listIncidentsByStage, transitionStage } from '@/lib/agentic-ops/state-ledger';
 
 export const runtime = 'nodejs';
@@ -147,6 +148,7 @@ export async function GET(request: Request) {
 
   // Dead-end fix: expired HITL links while sec/* PR still open → re-issue + re-email.
   const hitlReminders = await remindStaleHitlIncidents();
+  const growthHitlReminders = await remindStaleGrowthHitl();
 
   return NextResponse.json({
     ok: true,
@@ -155,6 +157,7 @@ export async function GET(request: Request) {
     redrives,
     superseded,
     hitl_reminders: hitlReminders,
+    growth_hitl_reminders: growthHitlReminders,
     tick_limit: 1,
     vercel_preview_path: hasVercelToken,
   });

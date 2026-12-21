@@ -103,6 +103,9 @@ export interface GrowthExperimentState {
   hitl_status: GrowthHitlStatus;
   hitl_jti: string | null;
   hitl_jti_consumed: boolean;
+  hitl_token_exp?: number | null;
+  hitl_last_notified_at?: string | null;
+  hitl_remind_count?: number;
   brief_lines: string[];
   observation_lock_hours: number;
   cooldown_until: string | null;
@@ -173,6 +176,9 @@ export function createInitialGrowthState(
     hitl_status: 'PENDING',
     hitl_jti: null,
     hitl_jti_consumed: false,
+    hitl_token_exp: null,
+    hitl_last_notified_at: null,
+    hitl_remind_count: 0,
     brief_lines: [],
     observation_lock_hours: partial.observation_lock_hours ?? 168,
     cooldown_until: null,

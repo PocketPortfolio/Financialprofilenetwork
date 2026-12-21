@@ -14,7 +14,13 @@ import {
   gscOpenSiteUrl,
   gscPocketSiteUrl,
 } from '@/lib/telemetry/gsc-client';
-import { bingConfigured, fetchBingTelemetry } from '@/lib/telemetry/bing-webmaster-client';
+import {
+  bingConfigured,
+  bingOpenSiteUrl,
+  bingPocketSiteUrl,
+  fetchBingPathMetrics,
+  fetchBingTelemetry,
+} from '@/lib/telemetry/bing-webmaster-client';
 
 export type ConnectorStatus = 'OK' | 'NO_TOKEN' | 'ERROR' | 'FIXTURE';
 
@@ -39,6 +45,9 @@ export interface TelemetrySnapshot {
   };
   paths: PathMetrics[];
   detail?: string;
+  ai_sessions_7d?: number;
+  ai_wow_drop_pct?: number | null;
+  citation_uncited_engines?: number | null;
 }
 
 function getDb() {
@@ -55,7 +64,12 @@ function getDb() {
 }
 
 const B1_PATH = '/architecture';
-const B2_PATHS = ['/import', '/compare'];
+const LEARN_PATH = '/learn';
+const IMPORT_PATH = '/import';
+const COMPARE_PATH = '/compare/uk-portfolio-trackers-without-open-banking';
+const B2_PATHS = [IMPORT_PATH, COMPARE_PATH];
+const OPEN_PATHS = [B1_PATH, LEARN_PATH];
+const ALL_PATHS = [...OPEN_PATHS, ...B2_PATHS];
 
 export const GROWTH_SEED_TARGETS = [
   {
@@ -65,15 +79,21 @@ export const GROWTH_SEED_TARGETS = [
     workload: 'B1',
   },
   {
+    surface: 'open' as const,
+    target_path: LEARN_PATH,
+    target_url: 'https://www.openportfolio.co.uk/learn',
+    workload: 'B1',
+  },
+  {
     surface: 'pocket' as const,
-    target_path: '/import',
+    target_path: IMPORT_PATH,
     target_url: 'https://www.pocketportfolio.app/import',
     workload: 'B2',
   },
   {
     surface: 'pocket' as const,
-    target_path: '/compare',
-    target_url: 'https://www.pocketportfolio.app/compare',
+    target_path: COMPARE_PATH,
+    target_url: 'https://www.pocketportfolio.app/compare/uk-portfolio-trackers-without-open-banking',
     workload: 'B2',
   },
 ];
@@ -126,7 +146,7 @@ export function fixtureTelemetrySnapshot(): TelemetrySnapshot {
         pocket_pro_signups_7d: 0,
       },
       {
-        path: '/compare',
+        path: COMPARE_PATH,
         impressions_7d: 35,
         clicks_7d: 0,
         position_avg: 15,
@@ -134,8 +154,20 @@ export function fixtureTelemetrySnapshot(): TelemetrySnapshot {
         leads_7d: 0,
         pocket_pro_signups_7d: 0,
       },
+      {
+        path: LEARN_PATH,
+        impressions_7d: 80,
+        clicks_7d: 0,
+        position_avg: 16,
+        ai_sessions_7d: 0,
+        leads_7d: 0,
+        pocket_pro_signups_7d: 0,
+      },
     ],
     detail: 'fixture_for_dry_run',
+    ai_sessions_7d: 0,
+    ai_wow_drop_pct: null,
+    citation_uncited_engines: null,
   };
 }
 
@@ -159,22 +191,28 @@ export async function collectTelemetrySnapshot(opts?: {
   }
 
   const archLeads = await countLeadsLast72h(B1_PATH);
+  const learnLeads = await countLeadsLast72h(LEARN_PATH);
   const warnings: string[] = [];
   let gscStatus: ConnectorStatus = 'NO_TOKEN';
   let ga4Status: ConnectorStatus = 'NO_TOKEN';
   let bingStatus: ConnectorStatus = bingConfigured() ? 'OK' : 'NO_TOKEN';
   let aeoStatus: ConnectorStatus = 'NO_TOKEN';
+  let aiSessions7d = 0;
+  let aiWowDropPct: number | null = null;
+  let citationUncited: number | null = null;
 
   const byPath = new Map<string, PathMetrics>([
     [B1_PATH, emptyPath(B1_PATH, archLeads)],
+    [LEARN_PATH, emptyPath(LEARN_PATH, learnLeads)],
     ...B2_PATHS.map((p) => [p, emptyPath(p)] as const),
   ]);
 
   if (growthSaConfigured()) {
-    const [openPages, pocketPages, ga4Result] = await Promise.allSettled([
-      fetchGscPathMetrics(gscOpenSiteUrl(), [B1_PATH], 7),
+    const [openPages, pocketPages, ga4Result, ga4Prior] = await Promise.allSettled([
+      fetchGscPathMetrics(gscOpenSiteUrl(), OPEN_PATHS, 7),
       fetchGscPathMetrics(gscPocketSiteUrl(), B2_PATHS, 7),
       fetchGa4Telemetry(7),
+      fetchGa4Telemetry(14),
     ]);
 
     if (openPages.status === 'fulfilled') {
@@ -216,9 +254,25 @@ export async function collectTelemetrySnapshot(opts?: {
         windowDays: 7,
         sources: ga4Result.value.sources,
       });
+      aiSessions7d = aeo.totalSessions;
+      const five = aeo.byEngine.filter((e) => e.engine !== 'other_ai');
+      citationUncited = five.filter((e) => e.sessions === 0).length;
+      if (ga4Prior.status === 'fulfilled') {
+        const priorPin = buildAeoReferralsPin({ windowDays: 14, sources: ga4Prior.value.sources });
+        const prior7 = Math.max(0, priorPin.totalSessions - aeo.totalSessions);
+        if (prior7 >= 20) {
+          aiWowDropPct = ((prior7 - aeo.totalSessions) / prior7) * 100;
+        } else {
+          aiWowDropPct = 0;
+        }
+      }
       const arch = byPath.get(B1_PATH);
       if (arch) {
         byPath.set(B1_PATH, { ...arch, ai_sessions_7d: aeo.totalSessions });
+      }
+      const learn = byPath.get(LEARN_PATH);
+      if (learn) {
+        byPath.set(LEARN_PATH, { ...learn, ai_sessions_7d: aeo.totalSessions });
       }
       const signupEvent = ga4Result.value.conversionEvents.find(
         (e) =>
@@ -242,12 +296,36 @@ export async function collectTelemetrySnapshot(opts?: {
 
   if (bingConfigured()) {
     try {
-      const bing = await fetchBingTelemetry(7);
+      const [bing, openBingPages, pocketBingPages] = await Promise.all([
+        fetchBingTelemetry(7),
+        fetchBingPathMetrics(bingOpenSiteUrl(), OPEN_PATHS, 7).catch(() => []),
+        fetchBingPathMetrics(bingPocketSiteUrl(), B2_PATHS, 7).catch(() => []),
+      ]);
       bingStatus = bing.configured && (bing.pocket || bing.open) ? 'OK' : 'ERROR';
       if (!bing.pocket && !bing.open) warnings.push(`bing:${bing.note}`);
+      for (const row of [...openBingPages, ...pocketBingPages]) {
+        const cur = byPath.get(row.path);
+        if (!cur) continue;
+        if (cur.impressions_7d === 0 && row.impressions > 0) {
+          byPath.set(row.path, {
+            ...cur,
+            impressions_7d: row.impressions,
+            clicks_7d: row.clicks,
+            position_avg: row.position,
+          });
+        }
+      }
     } catch (e) {
       bingStatus = 'ERROR';
       warnings.push(`bing:${e instanceof Error ? e.message : 'fail'}`);
+    }
+  }
+
+  const envUncitedRaw = process.env.GROWTH_CITATION_UNCITED?.trim();
+  if (envUncitedRaw) {
+    const envUncited = Number(envUncitedRaw);
+    if (Number.isFinite(envUncited) && envUncited >= 0) {
+      citationUncited = envUncited;
     }
   }
 
@@ -260,10 +338,13 @@ export async function collectTelemetrySnapshot(opts?: {
       bing: bingStatus,
       aeo_hud: aeoStatus,
     },
-    paths: [B1_PATH, ...B2_PATHS].map((p) => byPath.get(p) || emptyPath(p)),
+    paths: ALL_PATHS.map((p) => byPath.get(p) || emptyPath(p)),
     detail:
       warnings.length > 0
         ? `live_partial:${warnings.join('|').slice(0, 240)}`
         : 'live_gsc_ga4',
+    ai_sessions_7d: aiSessions7d,
+    ai_wow_drop_pct: aiWowDropPct,
+    citation_uncited_engines: citationUncited,
   };
 }

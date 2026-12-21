@@ -27,10 +27,30 @@ const TEMPLATES: Record<
     hypothesis:
       'Buyer-noun H2 (CISO/CTO diligence) above the fold increases architecture-review lead rate from zero.',
   },
+  'open:/architecture:S3': {
+    parameter_class: 'ssr_comparison_table_and_cta_copy',
+    hypothesis:
+      'Architecture SERP + diligence copy refresh recovers AI-referral sessions after a ≥40% WoW drop.',
+  },
   'open:/architecture:S4': {
     parameter_class: 'ssr_comparison_table_and_cta_copy',
     hypothesis:
       'Procurement FAQ + ZDR/VPC diligence block improves AI citation and inbound architecture leads.',
+  },
+  'open:/architecture:S5': {
+    parameter_class: 'meta_jsonld_hygiene',
+    hypothesis:
+      'Architecture SERP hygiene after AEO SSOT drift restores retrieval surfaces without touching denylist paths.',
+  },
+  'open:/learn:S1': {
+    parameter_class: 'meta_jsonld_hygiene',
+    hypothesis:
+      'Learn-hub SERP title and H1 buyer nouns lift striking-distance CTR from zero-click impressions.',
+  },
+  'open:/learn:S2': {
+    parameter_class: 'buyer_noun_h2',
+    hypothesis:
+      'Learn-hub H1 aimed at CISO/CTO diligence increases architecture-review lead rate from zero.',
   },
   'pocket:/import:S1': {
     parameter_class: 'broker_fact_injection',
@@ -42,15 +62,15 @@ const TEMPLATES: Record<
     hypothesis:
       'ISA/SIPP/GIA multi-broker CTA sharpening on /import lifts CTR without touching importer core.',
   },
-  'pocket:/compare:S1': {
+  'pocket:/compare/uk-portfolio-trackers-without-open-banking:S1': {
     parameter_class: 'ssr_comparison_table_and_cta_copy',
     hypothesis:
-      'SSR comparison table clarity on /compare lifts CTR toward Pro/Founders.',
+      'SSR comparison title and H1 clarity on the UK no-open-banking compare page lifts CTR toward Pro/Founders.',
   },
-  'pocket:/compare:S6': {
+  'pocket:/compare/uk-portfolio-trackers-without-open-banking:S6': {
     parameter_class: 'ssr_comparison_table_and_cta_copy',
     hypothesis:
-      'Competitor-comparison CTA microcopy on /compare improves import funnel CTR.',
+      'Competitor-comparison SERP and H1 microcopy on the UK compare page improves import funnel CTR.',
   },
 };
 
@@ -65,10 +85,13 @@ function defaultTemplate(signal: FiredSignal): {
   if (signal.surface === 'open') {
     return TEMPLATES['open:/architecture:S2'];
   }
+  if (signal.target_path.startsWith('/learn')) {
+    return TEMPLATES['open:/learn:S1'];
+  }
   if (signal.target_path.startsWith('/import')) {
     return TEMPLATES['pocket:/import:S6'];
   }
-  return TEMPLATES['pocket:/compare:S6'];
+  return TEMPLATES['pocket:/compare/uk-portfolio-trackers-without-open-banking:S6'];
 }
 
 export async function proposeHypotheses(

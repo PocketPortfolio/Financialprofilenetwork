@@ -203,9 +203,12 @@ export async function fetchGscPathMetrics(
     const page = String(row.keys?.[0] ?? '');
     const pathOnly = page.replace(/^https?:\/\/[^/]+/i, '') || page;
     const pathNoQuery = pathOnly.split('?')[0] || '/';
-    const match = prefixes.find(
-      (p) => pathNoQuery === p || pathNoQuery.startsWith(`${p}/`) || pathNoQuery.startsWith(p)
-    );
+    const match = prefixes.find((p) => {
+      if (pathNoQuery === p) return true;
+      // Roll up child URLs only for import wedges; hubs stay exact.
+      if (p === '/import' && pathNoQuery.startsWith('/import/')) return true;
+      return false;
+    });
     if (!match) continue;
     const impressions = row.impressions ?? 0;
     const clicks = row.clicks ?? 0;

@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { createHitlTokenPair } from '../hitl-token';
+import { verifyAeoSsot } from '../../aeo/verify-aeo-ssot';
 import { pickNextHypothesis } from './analyst';
 import { collectTelemetrySnapshot } from './connectors';
 import { buildBriefLines, evaluateAllGates } from './gates';
@@ -12,7 +13,8 @@ import {
   listActiveObservationLocks,
   transitionGrowthStage,
 } from './ledger';
-import { applyGrowthPatch } from './patch';
+import { applyGrowthPatch, commercialNeedleFromPatch, previewSmokePath } from './patch';
+import { smokeGrowthPreview } from './preview-smoke';
 import { detectSignals } from './signals';
 import { createInitialGrowthState } from './types';
 import type { GrowthExperimentState } from './types';
@@ -54,9 +56,19 @@ export async function runGrowthEvalTick(opts?: {
   const snapshot = await collectTelemetrySnapshot({
     fixture: opts?.fixtureTelemetry || dryRun,
   });
+
+  let aeoSsotWouldFail = false;
+  if (!dryRun && !opts?.fixtureTelemetry) {
+    const aeo = await verifyAeoSsot();
+    aeoSsotWouldFail = !aeo.ok;
+  }
+
   const signals = detectSignals(snapshot, {
     lockedUrls,
     forceSeed,
+    aeoSsotWouldFail,
+    citationUncited: snapshot.citation_uncited_engines ?? undefined,
+    aiWowDropPct: snapshot.ai_wow_drop_pct ?? undefined,
   });
 
   if (!signals.length) {
@@ -120,16 +132,32 @@ export async function runGrowthEvalTick(opts?: {
     dryRun: dryRun || process.env.AGENTIC_OPS_GROWTH_WRITE !== '1',
   });
 
+  let previewUrl = patched.preview_url;
+  let previewOk = Boolean(dryRun && patched.preview_url);
+  let previewDetail = dryRun ? 'dry_run' : 'preview_pending';
+
+  if (!dryRun && patched.ok && patched.patch_commit_sha && !patched.patch_commit_sha.startsWith('dry')) {
+    const smoked = await smokeGrowthPreview({
+      branch: patched.branch,
+      sha: patched.patch_commit_sha,
+      smokePath: previewSmokePath(hyp.signal.target_path, hyp.signal.surface),
+      needle: patched.mutated ? commercialNeedleFromPatch(patched.mutated) : null,
+    });
+    previewOk = smoked.ok;
+    previewDetail = smoked.detail;
+    if (smoked.preview_url) previewUrl = smoked.preview_url;
+  }
+
   state =
     (await transitionGrowthStage(state.experiment_id, ['ANALYZED', 'PATCHING'], {
       stage: 'PATCHING',
       branch: patched.branch,
       files_touched: patched.files,
       patch_commit_sha: patched.patch_commit_sha,
-      preview_url: patched.preview_url,
+      preview_url: previewUrl,
       rollback_sha: patched.rollback_sha,
       patch_attempts: (state.patch_attempts || 0) + 1,
-      error: patched.ok ? null : patched.detail,
+      error: patched.ok ? (previewOk || dryRun ? null : previewDetail) : patched.detail,
     })) || state;
 
   if (!patched.ok) {
@@ -144,7 +172,7 @@ export async function runGrowthEvalTick(opts?: {
     files: patched.files,
     claimText: `${hyp.hypothesis}\n${patched.files.join('\n')}`,
     skipAeoSsot: dryRun,
-    previewOk: Boolean(patched.preview_url),
+    previewOk,
   });
 
   state =
@@ -170,28 +198,33 @@ export async function runGrowthEvalTick(opts?: {
   const tokens = createHitlTokenPair({
     incident_id: state.experiment_id,
     patch_commit_sha: state.patch_commit_sha || 'growth-dry',
-    preview_deployment_id: state.preview_url || 'growth-preview',
+    preview_deployment_id: previewUrl || 'growth-preview',
   });
 
   const brief = buildBriefLines({
     ...state,
     gates: gateResult.gates,
     files_touched: patched.files,
-    preview_url: patched.preview_url,
+    preview_url: previewUrl,
     patch_commit_sha: patched.patch_commit_sha,
     rollback_sha: patched.rollback_sha,
   });
 
+  const notifiedAt = new Date().toISOString();
   state =
     (await transitionGrowthStage(state.experiment_id, ['GATED'], {
       stage: 'HITL_AWAITING',
       hitl_status: 'AWAITING_ABBA_POST_APPROVAL',
       hitl_jti: tokens.jti,
       hitl_jti_consumed: false,
+      hitl_token_exp: tokens.exp,
+      hitl_last_notified_at: notifiedAt,
+      hitl_remind_count: 0,
       brief_lines: brief,
+      preview_url: previewUrl,
       gates: {
         ...gateResult.gates,
-        gate_evidence: dryRun ? 'dry_run' : gateResult.gates.gate_evidence,
+        gate_evidence: dryRun ? 'dry_run' : 'vercel_preview',
       },
     })) || state;
 

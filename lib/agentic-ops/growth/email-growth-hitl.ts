@@ -21,8 +21,9 @@ function getResend(): Resend {
   return new Resend(apiKey);
 }
 
-export function growthHitlSubject(state: GrowthExperimentState): string {
-  return `[Growth HITL · ${state.experiment_id} · ${state.surface}${state.target_path}]`;
+export function growthHitlSubject(state: GrowthExperimentState, reminder?: boolean): string {
+  const prefix = reminder ? 'Growth HITL reminder' : 'Growth HITL';
+  return `[${prefix} · ${state.experiment_id} · ${state.surface}${state.target_path}]`;
 }
 
 function escapeHtml(s: string): string {
@@ -41,6 +42,7 @@ export async function sendGrowthHitlEmail(opts: {
   state: GrowthExperimentState;
   approveUrl: string;
   rejectUrl: string;
+  reminder?: boolean;
 }): Promise<{ id?: string; error?: string; to?: string; from?: string }> {
   const lines = opts.state.brief_lines.length
     ? opts.state.brief_lines
@@ -74,7 +76,7 @@ export async function sendGrowthHitlEmail(opts: {
     const { data, error } = await getResend().emails.send({
       from,
       to,
-      subject: growthHitlSubject(opts.state),
+      subject: growthHitlSubject(opts.state, opts.reminder),
       text,
       html,
       headers: {

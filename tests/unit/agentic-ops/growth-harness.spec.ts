@@ -142,6 +142,7 @@ describe('growth HITL + cron contracts', () => {
     );
     expect(src).toContain('verifyVercelCron');
     expect(src).toContain('runGrowthEvalTick');
+    expect(src).toContain('runGrowthMaintenance');
   });
 
   it('vercel.json schedules 6h growth-engineer-eval (GET)', () => {
@@ -173,6 +174,73 @@ describe('growth HITL + cron contracts', () => {
     expect(next.changed).toBe(true);
     expect(next.content).toContain('CISO / CTO diligence');
     expect(next.content).toContain('growth-harness:GRO-TEST-1');
+  });
+
+  it('mutates import SERP title and H1 instead of a comment-only marker', async () => {
+    const { mutateAllowlistedFile } = await import('@/lib/agentic-ops/growth/patch');
+    const src = `/* growth-harness:OLD */
+const TITLE = 'Import Broker CSVs — ISA, SIPP & GIA';
+const DESCRIPTION =
+  'Combine Trading 212, Freetrade, IBKR and more via CSV. Parsed in your browser — no open banking. Multi-broker import guide.';
+export default function ImportPage() {
+  return <h1>Import broker CSVs into one portfolio tracker</h1>;
+}
+`;
+    const next = mutateAllowlistedFile({
+      path: 'app/import/page.tsx',
+      content: src,
+      parameterClass: 'import_wedge_cta',
+      experimentId: 'GRO-TEST-IMPORT',
+    });
+    expect(next.changed).toBe(true);
+    expect(next.content).not.toContain('growth-harness:OLD');
+    expect(next.content).toContain('Import ISA, SIPP and GIA Broker CSVs');
+    expect(next.content).toContain('Import ISA, SIPP and GIA CSVs into one tracker');
+    expect(next.content).toContain('growth-harness:GRO-TEST-IMPORT');
+  });
+
+  it('refuses comment-only import files with no commercial strings', async () => {
+    const { mutateAllowlistedFile } = await import('@/lib/agentic-ops/growth/patch');
+    const next = mutateAllowlistedFile({
+      path: 'app/import/page.tsx',
+      content: 'export default function ImportPage() { return null; }\n',
+      parameterClass: 'import_wedge_cta',
+      experimentId: 'GRO-TEST-EMPTY',
+    });
+    expect(next.changed).toBe(false);
+  });
+
+  it('does not treat dry SHA promotes as observation locks', async () => {
+    const { isRealPromotedShip } = await import('@/lib/agentic-ops/growth/ledger');
+    expect(
+      isRealPromotedShip({
+        patch_commit_sha: 'dryabc',
+        source: 'cron',
+        deploy_sha: null,
+      } as never)
+    ).toBe(false);
+    expect(
+      isRealPromotedShip({
+        patch_commit_sha: '268e2981aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        source: 'cron',
+        deploy_sha: '268e2981aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      } as never)
+    ).toBe(true);
+  });
+
+  it('S3/S4/S5 fire on architecture when sensors are live', async () => {
+    const { detectSignals } = await import('@/lib/agentic-ops/growth/signals');
+    const { fixtureTelemetrySnapshot } = await import('@/lib/agentic-ops/growth/connectors');
+    const snap = fixtureTelemetrySnapshot();
+    const fired = detectSignals(snap, {
+      aiWowDropPct: 50,
+      citationUncited: 4,
+      aeoSsotWouldFail: true,
+    });
+    expect(fired.some((s) => s.signal_id === 'S3' && s.target_path === '/architecture')).toBe(true);
+    expect(fired.some((s) => s.signal_id === 'S4' && s.target_path === '/architecture')).toBe(true);
+    expect(fired.some((s) => s.signal_id === 'S5' && s.target_path === '/architecture')).toBe(true);
+    expect(fired.some((s) => s.target_path === '/learn')).toBe(true);
   });
 
   it('gates reject denylist and pass clean claim text', async () => {

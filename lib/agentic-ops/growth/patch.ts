@@ -1,6 +1,7 @@
 /**
  * Bounded growth/* patch loop — allowlisted files only, max 2 attempts.
  * Live writes when AGENTIC_OPS_GROWTH_WRITE=1 (real branch + commit + draft PR).
+ * Commercial mutations change SERP title/description/H1 — comment-only diffs are FAIL.
  */
 import {
   getGithubRepoConfig,
@@ -17,11 +18,30 @@ export type PatchPlan = {
   claimText: string;
 };
 
+const COMPARE_PATH = 'app/compare/uk-portfolio-trackers-without-open-banking/page.tsx';
+
 export function planPatchFiles(hyp: Hyp): PatchPlan {
   const id = hyp.signal.target_path.replace(/\W+/g, '-').replace(/^-|-$/g, '');
   const branchBase = `growth/gro-${id}-${hyp.signal.signal_id}-${Date.now().toString(36)}`
     .toLowerCase()
     .slice(0, 60);
+
+  if (hyp.signal.target_path === '/learn' || hyp.signal.target_path.startsWith('/learn')) {
+    return {
+      branch: branchBase,
+      files: [
+        {
+          path: 'app/open/learn/layout.tsx',
+          note: 'Learn hub SERP title/description for striking-distance CTR',
+        },
+        {
+          path: 'lib/canonical-claims.ts',
+          note: 'Learn hub H1 buyer-noun copy',
+        },
+      ],
+      claimText: hyp.hypothesis,
+    };
+  }
 
   if (hyp.signal.surface === 'open') {
     return {
@@ -30,6 +50,14 @@ export function planPatchFiles(hyp: Hyp): PatchPlan {
         {
           path: 'lib/aeo/open-buyer-diligence.ts',
           note: 'Buyer-noun / diligence copy within OpenBuyerDiligence SSOT',
+        },
+        {
+          path: 'app/open/architecture/page.tsx',
+          note: 'Architecture SERP title/description',
+        },
+        {
+          path: 'app/architecture/page.tsx',
+          note: 'Architecture H1 / lead-capture copy',
         },
       ],
       claimText: hyp.hypothesis,
@@ -42,7 +70,7 @@ export function planPatchFiles(hyp: Hyp): PatchPlan {
       files: [
         {
           path: 'app/import/page.tsx',
-          note: 'Import wedge CTA / broker fact microcopy',
+          note: 'Import wedge SERP title, description, and H1',
         },
       ],
       claimText: hyp.hypothesis,
@@ -53,12 +81,43 @@ export function planPatchFiles(hyp: Hyp): PatchPlan {
     branch: branchBase,
     files: [
       {
-        path: 'app/compare/page.tsx',
-        note: 'CompareShell table / CTA microcopy',
+        path: COMPARE_PATH,
+        note: 'Compare SERP title, description, and H1',
       },
     ],
     claimText: hyp.hypothesis,
   };
+}
+
+function stripHarnessComments(content: string): string {
+  return content.replace(/^\/\* growth-harness:[^*]*\*\/\r?\n/gm, '');
+}
+
+function toggleQuoted(content: string, currentNeedle: string, a: string, b: string): string | null {
+  if (content.includes(a) && !content.includes(b)) return content.split(a).join(b);
+  if (content.includes(b) && !content.includes(a)) return content.split(b).join(a);
+  if (content.includes(currentNeedle)) {
+    const next = content.includes(a) ? b : a;
+    if (next === currentNeedle) return null;
+    return content.split(currentNeedle).join(next);
+  }
+  return null;
+}
+
+function applyPairs(
+  content: string,
+  pairs: Array<{ needle: string; a: string; b: string }>
+): { content: string; changed: boolean } {
+  let next = content;
+  let changed = false;
+  for (const pair of pairs) {
+    const mutated = toggleQuoted(next, pair.needle, pair.a, pair.b);
+    if (mutated && mutated !== next) {
+      next = mutated;
+      changed = true;
+    }
+  }
+  return { content: next, changed };
 }
 
 /** Bounded string mutations — never rewrite whole modules. */
@@ -69,50 +128,169 @@ export function mutateAllowlistedFile(opts: {
   experimentId: string;
 }): { content: string; changed: boolean } {
   const marker = `/* growth-harness:${opts.experimentId} */`;
-  if (opts.content.includes(marker)) {
+  let next = stripHarnessComments(opts.content);
+  let changed = next !== opts.content;
+
+  if (opts.path === 'lib/aeo/open-buyer-diligence.ts') {
+    const heading = applyPairs(next, [
+      {
+        needle:
+          'Private AI for client portfolio data: ZDR vs single-tenant VPC vs edge context compilation',
+        a: 'CISO / CTO diligence: where client portfolio data sits before the model answers',
+        b: 'Private AI for client portfolio data: ZDR vs single-tenant VPC vs edge context compilation',
+      },
+    ]);
+    next = heading.content;
+    changed = changed || heading.changed;
+    const intro = applyPairs(next, [
+      {
+        needle:
+          'Wealth managers evaluating AI on client holdings usually compare three deployment patterns. The difference that matters to a risk committee is where raw client ledgers sit while the model is answering — and who could be compelled, breached, or subpoenaed for them.',
+        a: 'Risk committees ask where raw client ledgers sit while the model answers — and who could be compelled, breached, or subpoenaed for them. CISO and CTO diligence starts there.',
+        b: 'Wealth managers evaluating AI on client holdings usually compare three deployment patterns. The difference that matters to a risk committee is where raw client ledgers sit while the model is answering — and who could be compelled, breached, or subpoenaed for them.',
+      },
+    ]);
+    next = intro.content;
+    changed = changed || intro.changed;
+  }
+
+  if (opts.path === 'app/open/architecture/page.tsx') {
+    const serp = applyPairs(next, [
+      {
+        needle: 'Private AI: ZDR vs VPC vs Edge | Open Portfolio',
+        a: 'CISO Diligence: ZDR vs VPC vs Edge | Open Portfolio',
+        b: 'Private AI: ZDR vs VPC vs Edge | Open Portfolio',
+      },
+      {
+        needle:
+          'Compare ZDR APIs, single-tenant VPC, and edge context compilation for AI on client portfolios. Book a 30-minute architecture review.',
+        a: 'Where client ledgers sit before the model answers. Compare ZDR, VPC, and edge context. Book a 30-minute architecture review.',
+        b: 'Compare ZDR APIs, single-tenant VPC, and edge context compilation for AI on client portfolios. Book a 30-minute architecture review.',
+      },
+    ]);
+    next = serp.content;
+    changed = changed || serp.changed;
+  }
+
+  if (opts.path === 'app/architecture/page.tsx') {
+    const h1 = applyPairs(next, [
+      {
+        needle:
+          'Private AI for wealth managers without moving client data out of your perimeter',
+        a: 'CISO diligence: private AI for client portfolios without a vendor ledger',
+        b: 'Private AI for wealth managers without moving client data out of your perimeter',
+      },
+    ]);
+    next = h1.content;
+    changed = changed || h1.changed;
+  }
+
+  if (opts.path === 'app/import/page.tsx') {
+    const serp = applyPairs(next, [
+      {
+        needle: 'Import Broker CSVs — ISA, SIPP & GIA',
+        a: 'Import ISA, SIPP and GIA Broker CSVs',
+        b: 'Multi-Broker CSV Import for ISA, SIPP & GIA',
+      },
+      {
+        needle:
+          'Combine Trading 212, Freetrade, IBKR and more via CSV. Parsed in your browser — no open banking. Multi-broker import guide.',
+        a: 'Import Trading 212, Freetrade and IBKR CSVs into one portfolio. Parsed in your browser. No open banking login.',
+        b: 'Combine Trading 212, Freetrade, IBKR and more via CSV. Parsed in your browser — no open banking. Multi-broker import guide.',
+      },
+      {
+        needle: 'Import broker CSVs into one portfolio tracker',
+        a: 'Import ISA, SIPP and GIA CSVs into one tracker',
+        b: 'Import broker CSVs into one portfolio tracker',
+      },
+    ]);
+    next = serp.content;
+    changed = changed || serp.changed;
+  }
+
+  if (opts.path === COMPARE_PATH) {
+    const serp = applyPairs(next, [
+      {
+        needle: 'UK Trackers Without Open Banking',
+        a: 'UK CSV Trackers Without Open Banking',
+        b: 'Compare UK Trackers Without Open Banking',
+      },
+      {
+        needle:
+          'Compare CSV-import trackers for ISA, SIPP and GIA — Pocket, Wealthfolio, Sharesight, Portfolio Performance. AI, tax reports, and where data lives.',
+        a: 'CSV-import trackers for ISA, SIPP and GIA. Compare Pocket, Wealthfolio, Sharesight. No bank login.',
+        b: 'Compare CSV-import trackers for ISA, SIPP and GIA — Pocket, Wealthfolio, Sharesight, Portfolio Performance. AI, tax reports, and where data lives.',
+      },
+      {
+        needle: 'UK portfolio trackers without open banking',
+        a: 'UK CSV portfolio trackers without open banking',
+        b: 'UK portfolio trackers without open banking',
+      },
+    ]);
+    next = serp.content;
+    changed = changed || serp.changed;
+  }
+
+  if (opts.path === 'app/open/learn/layout.tsx') {
+    const serp = applyPairs(next, [
+      {
+        needle: 'Institutional Architecture Briefs',
+        a: 'CTO and CISO Architecture Briefs',
+        b: 'Institutional Architecture Briefs',
+      },
+      {
+        needle:
+          'Published architecture briefs for CTOs and CISOs — sovereign AI, DORA/EU AI Act, edge ingestion, and enterprise design partnership.',
+        a: 'Architecture briefs for CISOs and CTOs: sovereign AI, DORA, edge ingestion, and design partnership.',
+        b: 'Published architecture briefs for CTOs and CISOs — sovereign AI, DORA/EU AI Act, edge ingestion, and enterprise design partnership.',
+      },
+    ]);
+    next = serp.content;
+    changed = changed || serp.changed;
+  }
+
+  if (opts.path === 'lib/canonical-claims.ts') {
+    const h1 = applyPairs(next, [
+      {
+        needle: "title: 'Institutional Architecture Briefs'",
+        a: "title: 'Architecture Briefs for CTOs and CISOs'",
+        b: "title: 'Institutional Architecture Briefs'",
+      },
+    ]);
+    next = h1.content;
+    changed = changed || h1.changed;
+  }
+
+  const commercialChanged = next !== stripHarnessComments(opts.content);
+  if (!commercialChanged) {
     return { content: opts.content, changed: false };
   }
 
-  let next = opts.content;
-  let changed = false;
-
-  if (opts.path === 'lib/aeo/open-buyer-diligence.ts') {
-    if (
-      opts.parameterClass === 'buyer_noun_h2' ||
-      opts.parameterClass === 'ssr_comparison_table_and_cta_copy'
-    ) {
-      const heading =
-        opts.parameterClass === 'buyer_noun_h2'
-          ? "heading: 'CISO / CTO diligence: where client portfolio data sits before the model answers'"
-          : "heading: 'Private AI for client portfolio data: ZDR vs single-tenant VPC vs edge context compilation'";
-      if (/heading:\s*'[^']*'/.test(next)) {
-        next = next.replace(/heading:\s*'[^']*'/, heading);
-        changed = true;
-      }
-      const introRe = /intro:\s*'[^']*'/;
-      if (introRe.test(next) && opts.parameterClass === 'buyer_noun_h2') {
-        next = next.replace(
-          introRe,
-          "intro: 'Risk committees ask where raw client ledgers sit while the model answers — and who could be compelled, breached, or subpoenaed for them. CISO and CTO diligence starts there.'"
-        );
-        changed = true;
-      }
-    }
-  }
-
-  if (opts.path === 'app/import/page.tsx' || opts.path === 'app/compare/page.tsx') {
-    // Inject a single-line harness marker comment near the top export without touching logic.
-    if (!next.includes(marker)) {
-      next = `${marker}\n${next}`;
-      changed = true;
-    }
-  }
-
-  if (changed && !next.includes(marker)) {
+  if (!next.includes(marker)) {
     next = `${marker}\n${next}`;
   }
 
-  return { content: next, changed };
+  return { content: next, changed: true };
+}
+
+export function previewSmokePath(targetPath: string, surface: 'open' | 'pocket'): string {
+  if (surface === 'open') {
+    if (targetPath.startsWith('/open')) return targetPath;
+    return `/open${targetPath === '/' ? '' : targetPath}`;
+  }
+  return targetPath;
+}
+
+export function commercialNeedleFromPatch(files: Array<{ path: string; content: string }>): string | null {
+  for (const file of files) {
+    const title =
+      file.content.match(/const TITLE = '([^']+)'/)?.[1] ||
+      file.content.match(/TITLE = '([^']+)'/)?.[1] ||
+      file.content.match(/heading: '([^']+)'/)?.[1] ||
+      file.content.match(/title: '([^']+)'/)?.[1];
+    if (title && title.length >= 12) return title;
+  }
+  return null;
 }
 
 /**
@@ -130,6 +308,7 @@ export async function applyGrowthPatch(opts: {
   patch_commit_sha: string | null;
   preview_url: string | null;
   rollback_sha: string | null;
+  mutated?: Array<{ path: string; content: string }>;
 }> {
   const plan = planPatchFiles(opts.hyp);
   const files = plan.files.map((f) => f.path);
@@ -197,7 +376,7 @@ export async function applyGrowthPatch(opts: {
     if (!next.changed) {
       return {
         ok: false,
-        detail: `no_mutation:${path}`,
+        detail: `no_commercial_mutation:${path}`,
         branch: plan.branch,
         files,
         patch_commit_sha: null,
@@ -235,5 +414,6 @@ export async function applyGrowthPatch(opts: {
     patch_commit_sha: written.sha,
     preview_url: written.prUrl || `https://github.com/${cfg.owner}/${cfg.repo}/tree/${plan.branch}`,
     rollback_sha: 'main',
+    mutated,
   };
 }

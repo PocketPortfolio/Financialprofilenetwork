@@ -134,8 +134,15 @@ export async function countHitlDispatchedToday(): Promise<number> {
     .get();
   return snap.docs.filter((d) => {
     const s = d.data() as GrowthExperimentState;
-    return s.updated_at >= iso || s.created_at >= iso;
+    return s.created_at >= iso;
   }).length;
+}
+
+export function isRealPromotedShip(state: GrowthExperimentState): boolean {
+  const sha = String(state.patch_commit_sha || '');
+  if (!sha || sha.startsWith('dry')) return false;
+  if (state.source === 'synthetic_dry_run') return false;
+  return Boolean(state.deploy_sha || sha);
 }
 
 export async function listActiveObservationLocks(): Promise<GrowthExperimentState[]> {
@@ -147,7 +154,19 @@ export async function listActiveObservationLocks(): Promise<GrowthExperimentStat
   const now = Date.now();
   return snap.docs
     .map((d) => d.data() as GrowthExperimentState)
-    .filter((s) => s.cooldown_until && Date.parse(s.cooldown_until) > now);
+    .filter(
+      (s) =>
+        isRealPromotedShip(s) &&
+        Boolean(s.cooldown_until && Date.parse(s.cooldown_until) > now)
+    );
+}
+
+export async function listGrowthExperiments(limit = 120): Promise<GrowthExperimentState[]> {
+  const snap = await getDb()
+    .collection(GROWTH_EXPERIMENTS_COLLECTION)
+    .limit(limit)
+    .get();
+  return snap.docs.map((d) => d.data() as GrowthExperimentState);
 }
 
 export async function consumeGrowthHitlJti(
