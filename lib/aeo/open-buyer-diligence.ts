@@ -1,12 +1,13 @@
+/* growth-harness:GRO-2026-12-21-9a2cc2d0 */
 /**
  * Buyer-vocabulary diligence copy for Open `/architecture` (R1 fix, org vote 2026-12-05).
  * §6b: regulatory names appear as diligence questions, never as compliance warranties.
  */
 
 export const OPEN_BUYER_DILIGENCE = {
-  heading: 'Private AI for client portfolio data: ZDR vs single-tenant VPC vs edge context compilation',
+  heading: 'CISO / CTO diligence: where client portfolio data sits before the model answers',
   intro:
-    'Wealth managers evaluating AI on client holdings usually compare three deployment patterns. The difference that matters to a risk committee is where raw client ledgers sit while the model is answering — and who could be compelled, breached, or subpoenaed for them.',
+    'Risk committees ask where raw client ledgers sit while the model answers — and who could be compelled, breached, or subpoenaed for them. CISO and CTO diligence starts there.',
   columns: ['Standard ZDR API', 'Single-tenant VPC SaaS', 'Edge context compilation (Open Portfolio)'],
   rows: [
     {

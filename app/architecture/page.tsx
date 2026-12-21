@@ -1,3 +1,4 @@
+/* growth-harness:GRO-2026-12-21-9a2cc2d0 */
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
@@ -96,7 +97,7 @@ export default function ArchitecturePage() {
               marginBottom: '12px',
             }}
           >
-            Private AI for wealth managers without moving client data out of your perimeter
+            CISO diligence: private AI for client portfolios without a vendor ledger
           </h1>
           <p style={{ fontSize: '17px', color: 'var(--text-secondary)', margin: 0 }}>
             How to run AI over client portfolio data without a vendor-held copy: compare zero data retention
