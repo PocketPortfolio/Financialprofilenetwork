@@ -1,7 +1,9 @@
 /**
  * Real preview evidence before Growth HITL.
  * Never stamp PASS from a GitHub tree URL or a dry-run host.
+ * Vercel truncates long git aliases, so resolve the live deployment URL from GitHub + Vercel APIs.
  */
+import { getGithubRepoConfig } from '../github-api';
 import { pollVercelPreviewForBranch, requestVercelPreviewDeployment } from '../vercel-preview';
 
 export type PreviewSmokeResult = {
@@ -14,16 +16,54 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function gitAliasPreview(branch: string): string {
-  const slug = branch.replace(/\//g, '-').toLowerCase();
-  return `https://pocket-portfolio-app-git-${slug}-abba-lawals-projects.vercel.app`;
-}
-
 function previewHeaders(): HeadersInit {
   const bypass =
     process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim() ||
     process.env.VERCEL_PROTECTION_BYPASS?.trim();
   return bypass ? { 'x-vercel-protection-bypass': bypass } : {};
+}
+
+function vercelPreviewOrigin(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    if (u.hostname.endsWith('.vercel.app')) return `${u.protocol}//${u.hostname}`;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function githubPreviewOrigin(sha: string): Promise<string | null> {
+  const cfg = getGithubRepoConfig();
+  if (!cfg || !sha) return null;
+  const headers = {
+    accept: 'application/vnd.github+json',
+    authorization: `Bearer ${cfg.token}`,
+    'x-github-api-version': '2022-11-28',
+  };
+  const listed = await fetch(
+    `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/deployments?sha=${encodeURIComponent(sha)}&per_page=10`,
+    { headers }
+  );
+  if (!listed.ok) return null;
+  const deployments = (await listed.json()) as Array<{ statuses_url?: string }>;
+  for (const dep of deployments) {
+    if (!dep.statuses_url) continue;
+    const st = await fetch(dep.statuses_url, { headers });
+    if (!st.ok) continue;
+    const statuses = (await st.json()) as Array<{
+      state?: string;
+      environment_url?: string;
+      target_url?: string;
+    }>;
+    for (const row of statuses) {
+      if (String(row.state || '').toLowerCase() !== 'success') continue;
+      const origin = vercelPreviewOrigin(row.environment_url) || vercelPreviewOrigin(row.target_url);
+      if (origin) return origin;
+    }
+  }
+  return null;
 }
 
 async function httpSmoke(opts: {
@@ -58,36 +98,39 @@ export async function smokeGrowthPreview(opts: {
   needle?: string | null;
   timeoutMs?: number;
 }): Promise<PreviewSmokeResult> {
-  const timeoutMs = opts.timeoutMs ?? 90_000;
+  const timeoutMs = opts.timeoutMs ?? 180_000;
   const started = Date.now();
-
   let previewOrigin: string | null = null;
+  let lastDetail = 'preview_unresolved';
+
   const first = await pollVercelPreviewForBranch({ branch: opts.branch, sha: opts.sha });
-  if (first.status === 'NO_TOKEN') {
-    previewOrigin = gitAliasPreview(opts.branch);
-  } else if (first.ok && first.url) {
-    previewOrigin = first.url;
-  } else if (first.status === 'NOT_FOUND') {
+  if (first.status === 'NOT_FOUND') {
     await requestVercelPreviewDeployment({ branch: opts.branch, sha: opts.sha });
-  } else if (first.url) {
-    previewOrigin = first.url;
   }
+  if (first.ok && first.url) previewOrigin = first.url;
 
   while (Date.now() - started < timeoutMs) {
-    if (first.status !== 'NO_TOKEN') {
-      const poll = await pollVercelPreviewForBranch({ branch: opts.branch, sha: opts.sha });
-      if (poll.ok && poll.url) previewOrigin = poll.url;
-      if (poll.status === 'ERROR') {
-        return { ok: false, preview_url: poll.url || previewOrigin, detail: poll.detail };
-      }
+    const poll = await pollVercelPreviewForBranch({ branch: opts.branch, sha: opts.sha });
+    if (poll.ok && poll.url) previewOrigin = poll.url;
+    if (poll.status === 'ERROR') {
+      return { ok: false, preview_url: poll.url || previewOrigin, detail: poll.detail };
     }
-    if (!previewOrigin) previewOrigin = gitAliasPreview(opts.branch);
+
+    const ghOrigin = await githubPreviewOrigin(opts.sha);
+    if (ghOrigin) previewOrigin = ghOrigin;
+
+    if (!previewOrigin) {
+      lastDetail = poll.detail || 'preview_unresolved';
+      await sleep(8_000);
+      continue;
+    }
 
     const smoked = await httpSmoke({
       origin: previewOrigin,
       path: opts.smokePath,
       needle: opts.needle,
     });
+    lastDetail = smoked.detail;
     if (smoked.ok) {
       return {
         ok: true,
@@ -101,6 +144,6 @@ export async function smokeGrowthPreview(opts: {
   return {
     ok: false,
     preview_url: previewOrigin,
-    detail: 'preview_smoke_timeout',
+    detail: lastDetail === 'preview_smoke_200' ? 'preview_smoke_timeout' : lastDetail,
   };
 }

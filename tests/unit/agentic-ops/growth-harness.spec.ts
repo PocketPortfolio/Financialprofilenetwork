@@ -145,6 +145,16 @@ describe('growth HITL + cron contracts', () => {
     expect(src).toContain('runGrowthMaintenance');
   });
 
+  it('preview smoke resolves GitHub deployment URLs instead of truncated git aliases', () => {
+    const src = readFileSync(
+      join(process.cwd(), 'lib/agentic-ops/growth/preview-smoke.ts'),
+      'utf8'
+    );
+    expect(src).toContain('githubPreviewOrigin');
+    expect(src).toContain('deployments?sha=');
+    expect(src).toContain('180_000');
+  });
+
   it('vercel.json schedules 6h growth-engineer-eval (GET)', () => {
     const raw = readFileSync(join(process.cwd(), 'vercel.json'), 'utf8');
     const json = JSON.parse(raw) as {
