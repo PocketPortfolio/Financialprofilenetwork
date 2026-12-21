@@ -152,7 +152,7 @@ describe('growth HITL + cron contracts', () => {
     );
     expect(src).toContain('githubPreviewOrigin');
     expect(src).toContain('deployments?sha=');
-    expect(src).toContain('180_000');
+    expect(src).toContain('210_000');
   });
 
   it('vercel.json schedules 6h growth-engineer-eval (GET)', () => {

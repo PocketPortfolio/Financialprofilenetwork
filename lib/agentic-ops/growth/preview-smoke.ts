@@ -56,10 +56,14 @@ async function githubPreviewOrigin(sha: string): Promise<string | null> {
       state?: string;
       environment_url?: string;
       target_url?: string;
+      log_url?: string;
     }>;
     for (const row of statuses) {
       if (String(row.state || '').toLowerCase() !== 'success') continue;
-      const origin = vercelPreviewOrigin(row.environment_url) || vercelPreviewOrigin(row.target_url);
+      const origin =
+        vercelPreviewOrigin(row.environment_url) ||
+        vercelPreviewOrigin(row.target_url) ||
+        vercelPreviewOrigin((row as { log_url?: string }).log_url);
       if (origin) return origin;
     }
   }
@@ -98,7 +102,7 @@ export async function smokeGrowthPreview(opts: {
   needle?: string | null;
   timeoutMs?: number;
 }): Promise<PreviewSmokeResult> {
-  const timeoutMs = opts.timeoutMs ?? 180_000;
+  const timeoutMs = opts.timeoutMs ?? 210_000;
   const started = Date.now();
   let previewOrigin: string | null = null;
   let lastDetail = 'preview_unresolved';

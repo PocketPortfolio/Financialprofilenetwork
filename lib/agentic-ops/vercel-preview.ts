@@ -43,7 +43,11 @@ export async function pollVercelPreviewForBranch(opts: {
   if (cfg.teamId) listUrl.searchParams.set('teamId', cfg.teamId);
   listUrl.searchParams.set('projectId', projectKey);
   listUrl.searchParams.set('limit', '20');
-  listUrl.searchParams.set('branch', opts.branch);
+  if (opts.sha) {
+    listUrl.searchParams.set('meta-githubCommitSha', opts.sha);
+  } else {
+    listUrl.searchParams.set('branch', opts.branch);
+  }
 
   const listed = await fetch(listUrl, {
     headers: { authorization: `Bearer ${cfg.token}` },

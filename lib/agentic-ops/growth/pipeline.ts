@@ -146,6 +146,13 @@ export async function runGrowthEvalTick(opts?: {
     previewOk = smoked.ok;
     previewDetail = smoked.detail;
     if (smoked.preview_url) previewUrl = smoked.preview_url;
+    if (!previewOk) {
+      await appendGrowthTrace(state.trace_id, {
+        event: 'growth_preview_smoke_failed',
+        detail: previewDetail,
+        preview_url: previewUrl,
+      });
+    }
   }
 
   state =
@@ -157,7 +164,7 @@ export async function runGrowthEvalTick(opts?: {
       preview_url: previewUrl,
       rollback_sha: patched.rollback_sha,
       patch_attempts: (state.patch_attempts || 0) + 1,
-      error: patched.ok ? (previewOk || dryRun ? null : previewDetail) : patched.detail,
+      error: patched.ok ? (previewOk || dryRun ? null : `preview_smoke:${previewDetail}`) : patched.detail,
     })) || state;
 
   if (!patched.ok) {
@@ -179,18 +186,21 @@ export async function runGrowthEvalTick(opts?: {
     (await transitionGrowthStage(state.experiment_id, ['PATCHING', 'GATED'], {
       stage: 'GATED',
       gates: gateResult.gates,
-      error: gateResult.ok ? null : gateResult.details.join('|'),
+      error: gateResult.ok
+        ? null
+        : `${gateResult.details.join('|')}${previewOk ? '' : `|preview_smoke:${previewDetail}`}`,
     })) || state;
 
   if (!gateResult.ok) {
+    const failDetail = `${gateResult.details.join('|')}${previewOk ? '' : `|preview_smoke:${previewDetail}`}`;
     await transitionGrowthStage(state.experiment_id, ['GATED'], {
       stage: 'FAILED',
-      error: gateResult.details.join('|'),
+      error: failDetail,
       gates: gateResult.gates,
     });
     return {
       ok: false,
-      detail: `gates_failed:${gateResult.details.join('|')}`,
+      detail: `gates_failed:${failDetail}`,
       experiment: await getGrowthExperiment(state.experiment_id),
     };
   }
