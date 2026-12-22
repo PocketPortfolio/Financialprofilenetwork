@@ -213,7 +213,7 @@
     "jspdf": "^4.2.0",
     "lucide-react": "^0.562.0",
     "next": "15.5.29",
-    "papaparse": "^5.4.1",
+    "papaparse": "5.7.1",
     "plaid": "^41.0.0",
     "postcss": "^8.5.18",
     "postgres": "^3.4.0",
@@ -311,7 +311,8 @@
     "cross-spawn": "7.1.1",
     "minimatch": "11.0.8",
     "protobufjs": "7.6.6",
-    "semver": "7.8.6"
+    "semver": "7.8.6",
+    "papaparse": "5.7.1"
   },
   "engines": {
     "node": ">=20.0.0",
