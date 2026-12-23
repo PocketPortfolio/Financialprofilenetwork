@@ -146,7 +146,7 @@ export async function GET(request: Request) {
     }
   }
 
-  // Dead-end fix: expired HITL links while sec/* PR still open → re-issue + re-email.
+  // Dead-end fix: expired unused links, or Approve-without-ship, while sec/* PR stays open.
   const hitlReminders = await remindStaleHitlIncidents();
   const growthHitlReminders = await remindStaleGrowthHitl();
 

@@ -1,7 +1,12 @@
+import { freezeBlocksSeverity, isChangeFreezeActive } from './business-ops-calendar';
 import { sendHitlEmail } from './email-hitl';
 import { findOpenSecurityPr } from './github-api';
 import { createHitlTokenPairForJti, createHitlTokenPair } from './hitl-token';
-import { appendTrace, listIncidentsByStage, transitionStage } from './state-ledger';
+import {
+  appendTrace,
+  listIncidentsByStage,
+  transitionStage,
+} from './state-ledger';
 import type { SecurityRemediationState } from './types';
 
 /** Default HITL token TTL (matches hitl-token.ts). */
@@ -22,9 +27,21 @@ function appOrigin(): string {
   );
 }
 
+function lastNotifiedSec(state: Pick<SecurityRemediationState, 'hitl_last_notified_at'>): number {
+  return state.hitl_last_notified_at
+    ? Math.floor(new Date(state.hitl_last_notified_at).getTime() / 1000)
+    : 0;
+}
+
+function failedShipNeedsRepage(
+  state: Pick<SecurityRemediationState, 'stage' | 'hitl_status'>
+): boolean {
+  return state.stage === 'FAILED' && state.hitl_status === 'APPROVED';
+}
+
 /**
- * Pure eligibility: token dead (or never stamped) + enough time since last mail.
- * PR-open is checked by the caller (I/O).
+ * Pure eligibility: expired unused token, or Approve recorded but ship failed.
+ * PR-open and freeze are checked by the caller (I/O).
  */
 export function shouldRemindHitl(
   state: Pick<
@@ -36,6 +53,7 @@ export function shouldRemindHitl(
     | 'hitl_last_notified_at'
     | 'source_event'
     | 'patch_commit_sha'
+    | 'updated_at'
   >,
   nowSec = Math.floor(Date.now() / 1000),
   minIntervalSec = hitlRemindIntervalSec()
@@ -43,6 +61,23 @@ export function shouldRemindHitl(
   if (state.source_event === 'synthetic_dry_run') {
     return { remind: false, reason: 'synthetic_dry_run' };
   }
+  if (!state.patch_commit_sha) {
+    return { remind: false, reason: 'missing_patch_sha' };
+  }
+
+  const last = lastNotifiedSec(state);
+
+  if (failedShipNeedsRepage(state)) {
+    const failedAt = state.updated_at
+      ? Math.floor(new Date(state.updated_at).getTime() / 1000)
+      : 0;
+    // Re-page immediately after a new failed ship; otherwise honour the 6h gap.
+    if (last > 0 && failedAt > 0 && last >= failedAt && nowSec - last < minIntervalSec) {
+      return { remind: false, reason: 'remind_interval' };
+    }
+    return { remind: true, reason: 'failed_ship_pr_open' };
+  }
+
   if (state.stage !== 'HITL_AWAITING') {
     return { remind: false, reason: `stage:${state.stage}` };
   }
@@ -52,9 +87,6 @@ export function shouldRemindHitl(
   if (state.hitl_jti_consumed) {
     return { remind: false, reason: 'jti_consumed' };
   }
-  if (!state.patch_commit_sha) {
-    return { remind: false, reason: 'missing_patch_sha' };
-  }
 
   const exp = state.hitl_token_exp;
   const tokenDead = exp == null || !Number.isFinite(exp) || exp < nowSec;
@@ -62,9 +94,6 @@ export function shouldRemindHitl(
     return { remind: false, reason: 'token_still_valid' };
   }
 
-  const last = state.hitl_last_notified_at
-    ? Math.floor(new Date(state.hitl_last_notified_at).getTime() / 1000)
-    : 0;
   if (last > 0 && nowSec - last < minIntervalSec) {
     return { remind: false, reason: 'remind_interval' };
   }
@@ -74,24 +103,26 @@ export function shouldRemindHitl(
 
 export async function reissueHitlAndNotify(
   state: SecurityRemediationState,
-  opts?: { reminder?: boolean; force?: boolean }
+  opts?: { reminder?: boolean; force?: boolean; failedShip?: boolean }
 ): Promise<{ ok: boolean; detail: string; incident_id: string }> {
   if (!state.patch_commit_sha && !opts?.force) {
     return { ok: false, detail: 'missing_patch_sha', incident_id: state.incident_id };
   }
 
-  const tokens = state.hitl_jti
-    ? createHitlTokenPairForJti({
+  // Consumed nonce cannot be revived. Failed ship must mint a fresh jti.
+  const mintFresh = Boolean(state.hitl_jti_consumed) || !state.hitl_jti;
+  const tokens = mintFresh
+    ? createHitlTokenPair({
         incident_id: state.incident_id,
         patch_commit_sha: state.patch_commit_sha || 'p0-no-patch',
         preview_deployment_id: state.ci_gates.preview_deployment_id || 'none',
-        jti: state.hitl_jti,
         ttlSec: HITL_TOKEN_TTL_SEC,
       })
-    : createHitlTokenPair({
+    : createHitlTokenPairForJti({
         incident_id: state.incident_id,
         patch_commit_sha: state.patch_commit_sha || 'p0-no-patch',
         preview_deployment_id: state.ci_gates.preview_deployment_id || 'none',
+        jti: state.hitl_jti as string,
         ttlSec: HITL_TOKEN_TTL_SEC,
       });
 
@@ -101,7 +132,7 @@ export async function reissueHitlAndNotify(
   const notifiedAt = new Date().toISOString();
   const remindCount = (state.hitl_remind_count || 0) + (opts?.reminder ? 1 : 0);
 
-  const next = await transitionStage(state.incident_id, ['HITL_AWAITING'], {
+  const next = await transitionStage(state.incident_id, ['HITL_AWAITING', 'FAILED'], {
     stage: 'HITL_AWAITING',
     hitl_status: 'AWAITING_ABBA_DECISION',
     hitl_jti: tokens.jti,
@@ -109,9 +140,10 @@ export async function reissueHitlAndNotify(
     hitl_token_exp: tokens.exp,
     hitl_last_notified_at: notifiedAt,
     hitl_remind_count: remindCount,
+    error: null,
   });
 
-  if (!next) {
+  if (!next || next.stage !== 'HITL_AWAITING' || next.hitl_jti_consumed) {
     return { ok: false, detail: 'transition_failed', incident_id: state.incident_id };
   }
 
@@ -120,12 +152,15 @@ export async function reissueHitlAndNotify(
     approveUrl,
     rejectUrl,
     reminder: Boolean(opts?.reminder),
+    failedShip: Boolean(opts?.failedShip),
   });
 
   await appendTrace(next.trace_id, {
     event: opts?.reminder ? 'hitl_reminder_dispatched' : 'hitl_reissued',
     hitl_token_exp: tokens.exp,
     hitl_remind_count: remindCount,
+    minted_fresh_jti: mintFresh,
+    failed_ship_repage: Boolean(opts?.failedShip),
     ...(send.id ? { email_id: send.id } : {}),
     ...(send.to ? { email_to: send.to } : {}),
     ...(send.error ? { email_error: send.error } : { email_ok: true }),
@@ -138,8 +173,46 @@ export async function reissueHitlAndNotify(
 }
 
 /**
- * While HITL_AWAITING + PR open + token expired → re-issue links and email again.
- * Stops when PR closes, decision consumed, or stage leaves HITL_AWAITING.
+ * Approve recorded, ship failed, PR still open → new HITL card.
+ * Freeze holds the re-page until the window lifts so Approve can ship.
+ */
+export async function recoverHitlAfterFailedShip(
+  state: SecurityRemediationState
+): Promise<{ ok: boolean; detail: string; incident_id: string }> {
+  if (state.source_event === 'synthetic_dry_run') {
+    return { ok: false, detail: 'synthetic_dry_run', incident_id: state.incident_id };
+  }
+  if (!failedShipNeedsRepage(state) && state.stage !== 'FAILED') {
+    return { ok: false, detail: `stage:${state.stage}`, incident_id: state.incident_id };
+  }
+  if (state.hitl_status !== 'APPROVED') {
+    return { ok: false, detail: `hitl_status:${state.hitl_status}`, incident_id: state.incident_id };
+  }
+  if (!state.patch_branch) {
+    return { ok: false, detail: 'missing_branch', incident_id: state.incident_id };
+  }
+
+  const pr = await findOpenSecurityPr(state.patch_branch);
+  if (!pr) {
+    return { ok: false, detail: 'pr_not_open', incident_id: state.incident_id };
+  }
+
+  const freeze = isChangeFreezeActive();
+  if (freezeBlocksSeverity(state.severity, freeze)) {
+    await appendTrace(state.trace_id, {
+      event: 'hitl_repage_deferred_freeze',
+      window: freeze.windowId,
+      pr: pr.prNumber,
+    });
+    return { ok: false, detail: `freeze:${freeze.windowId}`, incident_id: state.incident_id };
+  }
+
+  return reissueHitlAndNotify(state, { reminder: true, failedShip: true });
+}
+
+/**
+ * While the sec/* PR stays open, keep a live Approve card in the human inbox.
+ * Covers expired unused tokens and Approve-without-ship. Stops on Reject or PR close.
  */
 export async function remindStaleHitlIncidents(opts?: {
   forceIncidentId?: string;
@@ -149,11 +222,14 @@ export async function remindStaleHitlIncidents(opts?: {
   reminded: Array<{ incident_id: string; detail: string; pr?: string }>;
   skipped: Array<{ incident_id: string; reason: string }>;
 }> {
-  const awaiting = await listIncidentsByStage('HITL_AWAITING', opts?.limit ?? 40);
+  const limit = opts?.limit ?? 40;
+  const awaiting = await listIncidentsByStage('HITL_AWAITING', limit);
+  const failed = await listIncidentsByStage('FAILED', limit);
+  const candidates = [...awaiting, ...failed];
   const reminded: Array<{ incident_id: string; detail: string; pr?: string }> = [];
   const skipped: Array<{ incident_id: string; reason: string }> = [];
 
-  for (const state of awaiting) {
+  for (const state of candidates) {
     if (opts?.forceIncidentId && state.incident_id !== opts.forceIncidentId) {
       skipped.push({ incident_id: state.incident_id, reason: 'not_forced_target' });
       continue;
@@ -165,12 +241,13 @@ export async function remindStaleHitlIncidents(opts?: {
       continue;
     }
     if (!eligibility.remind && opts?.forceIncidentId) {
-      // force path still requires awaiting decision + unconsumed
-      if (
-        state.hitl_status !== 'AWAITING_ABBA_DECISION' ||
-        state.hitl_jti_consumed ||
-        state.source_event === 'synthetic_dry_run'
-      ) {
+      const forceOk =
+        state.source_event !== 'synthetic_dry_run' &&
+        ((state.stage === 'HITL_AWAITING' &&
+          state.hitl_status === 'AWAITING_ABBA_DECISION' &&
+          !state.hitl_jti_consumed) ||
+          failedShipNeedsRepage(state));
+      if (!forceOk) {
         skipped.push({ incident_id: state.incident_id, reason: eligibility.reason });
         continue;
       }
@@ -178,6 +255,15 @@ export async function remindStaleHitlIncidents(opts?: {
 
     if (!state.patch_branch) {
       skipped.push({ incident_id: state.incident_id, reason: 'missing_branch' });
+      continue;
+    }
+
+    const freeze = isChangeFreezeActive();
+    if (failedShipNeedsRepage(state) && freezeBlocksSeverity(state.severity, freeze)) {
+      skipped.push({
+        incident_id: state.incident_id,
+        reason: `freeze:${freeze.windowId}`,
+      });
       continue;
     }
 
@@ -190,6 +276,7 @@ export async function remindStaleHitlIncidents(opts?: {
     const result = await reissueHitlAndNotify(state, {
       reminder: true,
       force: Boolean(opts?.forceIncidentId),
+      failedShip: failedShipNeedsRepage(state),
     });
     if (result.ok) {
       reminded.push({
@@ -202,5 +289,5 @@ export async function remindStaleHitlIncidents(opts?: {
     }
   }
 
-  return { checked: awaiting.length, reminded, skipped };
+  return { checked: candidates.length, reminded, skipped };
 }

@@ -1,4 +1,5 @@
 import { getBranchHeadSha, replaySecurityPatchOntoMain } from './github-api';
+import { recoverHitlAfterFailedShip } from './hitl-remind';
 import { honourRiskRegisterOnHold, honourRiskRegisterOnPromote } from './risk-register';
 import { appendTrace, getIncident, transitionStage } from './state-ledger';
 import type { SecurityRemediationState } from './types';
@@ -7,8 +8,23 @@ import type { SecurityRemediationState } from './types';
  * After HITL APPROVED: TOCTOU → merge to main → risk register honour → smoke.
  * Approve without ship is incomplete: auto-merge must be ON for PROMOTED.
  * Merge conflicts (parallel sec/* lockfile bumps) → replay patch onto main and retry once.
+ * Failed ship with an open PR re-opens HITL so the human is not left in a dead end.
  */
 export async function promoteAfterHitlApproval(
+  incidentId: string
+): Promise<{ ok: boolean; state: SecurityRemediationState | null; error?: string }> {
+  const result = await promoteAfterHitlApprovalInner(incidentId);
+  if (!result.ok && result.state?.stage === 'FAILED' && result.state.hitl_status === 'APPROVED') {
+    const recovered = await recoverHitlAfterFailedShip(result.state);
+    if (recovered.ok) {
+      const reopened = await getIncident(incidentId);
+      return { ...result, state: reopened ?? result.state };
+    }
+  }
+  return result;
+}
+
+async function promoteAfterHitlApprovalInner(
   incidentId: string
 ): Promise<{ ok: boolean; state: SecurityRemediationState | null; error?: string }> {
   let state = await getIncident(incidentId);

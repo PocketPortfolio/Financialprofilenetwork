@@ -272,3 +272,26 @@ export default function ImportPage() {
     expect(good.gates.gate_evidence).toBe('dry_run');
   });
 });
+
+describe('growth HITL remind eligibility', () => {
+  it('re-pages after Approve-without-ship while the experiment is FAILED', async () => {
+    const { shouldRemindGrowthHitl } = await import('@/lib/agentic-ops/growth/hitl-remind');
+    const now = 1_000_000;
+    const eligibility = shouldRemindGrowthHitl(
+      {
+        stage: 'FAILED',
+        hitl_status: 'APPROVED',
+        hitl_jti_consumed: true,
+        hitl_token_exp: now + 3600,
+        hitl_last_notified_at: new Date((now - 10 * 3600) * 1000).toISOString(),
+        source: 'cron',
+        patch_commit_sha: 'abc123',
+        updated_at: new Date((now - 60) * 1000).toISOString(),
+      },
+      now,
+      3600
+    );
+    expect(eligibility.remind).toBe(true);
+    expect(eligibility.reason).toBe('failed_ship_pr_open');
+  });
+});

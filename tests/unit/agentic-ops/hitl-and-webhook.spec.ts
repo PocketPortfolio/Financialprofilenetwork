@@ -105,6 +105,7 @@ describe('HITL remind eligibility', () => {
     hitl_last_notified_at: null as string | null,
     source_event: 'dependabot_alert' as const,
     patch_commit_sha: 'abc',
+    updated_at: new Date(1_000_000 * 1000).toISOString(),
   };
 
   it('reminds when token expired and interval clear', () => {
@@ -134,6 +135,40 @@ describe('HITL remind eligibility', () => {
         3600
       ).reason
     ).toBe('remind_interval');
+  });
+
+  it('re-pages after Approve-without-ship while the incident is FAILED', () => {
+    const now = 1_000_000;
+    const eligibility = shouldRemindHitl(
+      {
+        ...base,
+        stage: 'FAILED',
+        hitl_status: 'APPROVED',
+        hitl_jti_consumed: true,
+        hitl_token_exp: now + 3600,
+        hitl_last_notified_at: new Date((now - 10 * 3600) * 1000).toISOString(),
+        updated_at: new Date((now - 60) * 1000).toISOString(),
+      },
+      now,
+      3600
+    );
+    expect(eligibility.remind).toBe(true);
+    expect(eligibility.reason).toBe('failed_ship_pr_open');
+  });
+
+  it('still skips unused HITL after the nonce is consumed and ship has not failed', () => {
+    const now = 1_000_000;
+    expect(
+      shouldRemindHitl(
+        {
+          ...base,
+          hitl_jti_consumed: true,
+          hitl_token_exp: now - 10,
+        },
+        now,
+        3600
+      ).reason
+    ).toBe('jti_consumed');
   });
 
   it('reminder subject marks REMINDER', () => {

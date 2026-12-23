@@ -1,3 +1,4 @@
+import { freezeBlocksSeverity, isChangeFreezeActive } from '../business-ops-calendar';
 import { createHitlTokenPair, createHitlTokenPairForJti } from '../hitl-token';
 import { findOpenSecurityPr } from '../github-api';
 import { sendGrowthHitlEmail } from './email-growth-hitl';
@@ -20,6 +21,12 @@ function appOrigin(): string {
   );
 }
 
+function failedShipNeedsRepage(
+  state: Pick<GrowthExperimentState, 'stage' | 'hitl_status'>
+): boolean {
+  return state.stage === 'FAILED' && state.hitl_status === 'APPROVED';
+}
+
 export function shouldRemindGrowthHitl(
   state: Pick<
     GrowthExperimentState,
@@ -30,6 +37,7 @@ export function shouldRemindGrowthHitl(
     | 'hitl_last_notified_at'
     | 'source'
     | 'patch_commit_sha'
+    | 'updated_at'
   >,
   nowSec = Math.floor(Date.now() / 1000),
   minIntervalSec = growthHitlRemindIntervalSec()
@@ -37,6 +45,24 @@ export function shouldRemindGrowthHitl(
   if (state.source === 'synthetic_dry_run') {
     return { remind: false, reason: 'synthetic_dry_run' };
   }
+  if (!state.patch_commit_sha || state.patch_commit_sha.startsWith('dry')) {
+    return { remind: false, reason: 'missing_or_dry_patch_sha' };
+  }
+
+  const last = state.hitl_last_notified_at
+    ? Math.floor(new Date(state.hitl_last_notified_at).getTime() / 1000)
+    : 0;
+
+  if (failedShipNeedsRepage(state)) {
+    const failedAt = state.updated_at
+      ? Math.floor(new Date(state.updated_at).getTime() / 1000)
+      : 0;
+    if (last > 0 && failedAt > 0 && last >= failedAt && nowSec - last < minIntervalSec) {
+      return { remind: false, reason: 'remind_interval' };
+    }
+    return { remind: true, reason: 'failed_ship_pr_open' };
+  }
+
   if (state.stage !== 'HITL_AWAITING') {
     return { remind: false, reason: `stage:${state.stage}` };
   }
@@ -46,9 +72,6 @@ export function shouldRemindGrowthHitl(
   if (state.hitl_jti_consumed) {
     return { remind: false, reason: 'jti_consumed' };
   }
-  if (!state.patch_commit_sha || state.patch_commit_sha.startsWith('dry')) {
-    return { remind: false, reason: 'missing_or_dry_patch_sha' };
-  }
 
   const exp = state.hitl_token_exp;
   const tokenDead = exp == null || !Number.isFinite(exp) || exp < nowSec;
@@ -56,9 +79,6 @@ export function shouldRemindGrowthHitl(
     return { remind: false, reason: 'token_still_valid' };
   }
 
-  const last = state.hitl_last_notified_at
-    ? Math.floor(new Date(state.hitl_last_notified_at).getTime() / 1000)
-    : 0;
   if (last > 0 && nowSec - last < minIntervalSec) {
     return { remind: false, reason: 'remind_interval' };
   }
@@ -70,18 +90,19 @@ export async function reissueGrowthHitlAndNotify(
   state: GrowthExperimentState,
   opts?: { reminder?: boolean }
 ): Promise<{ ok: boolean; detail: string }> {
-  const tokens = state.hitl_jti
-    ? createHitlTokenPairForJti({
+  const mintFresh = Boolean(state.hitl_jti_consumed) || !state.hitl_jti;
+  const tokens = mintFresh
+    ? createHitlTokenPair({
         incident_id: state.experiment_id,
         patch_commit_sha: state.patch_commit_sha || 'growth-dry',
         preview_deployment_id: state.preview_url || 'growth-preview',
-        jti: state.hitl_jti,
         ttlSec: GROWTH_HITL_TOKEN_TTL_SEC,
       })
-    : createHitlTokenPair({
+    : createHitlTokenPairForJti({
         incident_id: state.experiment_id,
         patch_commit_sha: state.patch_commit_sha || 'growth-dry',
         preview_deployment_id: state.preview_url || 'growth-preview',
+        jti: state.hitl_jti as string,
         ttlSec: GROWTH_HITL_TOKEN_TTL_SEC,
       });
 
@@ -91,7 +112,7 @@ export async function reissueGrowthHitlAndNotify(
   const notifiedAt = new Date().toISOString();
   const remindCount = (state.hitl_remind_count || 0) + (opts?.reminder ? 1 : 0);
 
-  const next = await transitionGrowthStage(state.experiment_id, ['HITL_AWAITING'], {
+  const next = await transitionGrowthStage(state.experiment_id, ['HITL_AWAITING', 'FAILED'], {
     stage: 'HITL_AWAITING',
     hitl_status: 'AWAITING_ABBA_POST_APPROVAL',
     hitl_jti: tokens.jti,
@@ -99,8 +120,11 @@ export async function reissueGrowthHitlAndNotify(
     hitl_token_exp: tokens.exp,
     hitl_last_notified_at: notifiedAt,
     hitl_remind_count: remindCount,
+    error: null,
   });
-  if (!next) return { ok: false, detail: 'transition_failed' };
+  if (!next || next.stage !== 'HITL_AWAITING' || next.hitl_jti_consumed) {
+    return { ok: false, detail: 'transition_failed' };
+  }
 
   const send = await sendGrowthHitlEmail({
     state: next,
@@ -113,6 +137,7 @@ export async function reissueGrowthHitlAndNotify(
     event: opts?.reminder ? 'growth_hitl_reminder_dispatched' : 'growth_hitl_reissued',
     hitl_token_exp: tokens.exp,
     hitl_remind_count: remindCount,
+    minted_fresh_jti: mintFresh,
     ...(send.id ? { email_id: send.id } : {}),
     ...(send.to ? { email_to: send.to } : {}),
     ...(send.error ? { email_error: send.error } : { email_ok: true }),
@@ -122,16 +147,44 @@ export async function reissueGrowthHitlAndNotify(
   return { ok: true, detail: opts?.reminder ? 'reminder_sent' : 'reissued' };
 }
 
+export async function recoverGrowthHitlAfterFailedShip(
+  state: GrowthExperimentState
+): Promise<{ ok: boolean; detail: string }> {
+  if (state.source === 'synthetic_dry_run') {
+    return { ok: false, detail: 'synthetic_dry_run' };
+  }
+  if (!failedShipNeedsRepage(state)) {
+    return { ok: false, detail: `stage:${state.stage}` };
+  }
+  if (!state.branch) return { ok: false, detail: 'missing_branch' };
+
+  const freeze = isChangeFreezeActive();
+  if (freezeBlocksSeverity('high', freeze)) {
+    await appendGrowthTrace(state.trace_id, {
+      event: 'growth_hitl_repage_deferred_freeze',
+      window: freeze.windowId,
+    });
+    return { ok: false, detail: `freeze:${freeze.windowId}` };
+  }
+
+  const pr = await findOpenSecurityPr(state.branch);
+  if (!pr) return { ok: false, detail: 'pr_not_open' };
+  return reissueGrowthHitlAndNotify(state, { reminder: true });
+}
+
 export async function remindStaleGrowthHitl(opts?: { limit?: number }): Promise<{
   checked: number;
   reminded: Array<{ experiment_id: string; detail: string }>;
   skipped: Array<{ experiment_id: string; reason: string }>;
 }> {
-  const awaiting = await listGrowthByStage('HITL_AWAITING', opts?.limit ?? 40);
+  const limit = opts?.limit ?? 40;
+  const awaiting = await listGrowthByStage('HITL_AWAITING', limit);
+  const failed = await listGrowthByStage('FAILED', limit);
+  const candidates = [...awaiting, ...failed];
   const reminded: Array<{ experiment_id: string; detail: string }> = [];
   const skipped: Array<{ experiment_id: string; reason: string }> = [];
 
-  for (const state of awaiting) {
+  for (const state of candidates) {
     const eligibility = shouldRemindGrowthHitl(state);
     if (!eligibility.remind) {
       skipped.push({ experiment_id: state.experiment_id, reason: eligibility.reason });
@@ -139,6 +192,14 @@ export async function remindStaleGrowthHitl(opts?: { limit?: number }): Promise<
     }
     if (!state.branch) {
       skipped.push({ experiment_id: state.experiment_id, reason: 'missing_branch' });
+      continue;
+    }
+    const freeze = isChangeFreezeActive();
+    if (failedShipNeedsRepage(state) && freezeBlocksSeverity('high', freeze)) {
+      skipped.push({
+        experiment_id: state.experiment_id,
+        reason: `freeze:${freeze.windowId}`,
+      });
       continue;
     }
     const pr = await findOpenSecurityPr(state.branch);
@@ -154,5 +215,5 @@ export async function remindStaleGrowthHitl(opts?: { limit?: number }): Promise<
     }
   }
 
-  return { checked: awaiting.length, reminded, skipped };
+  return { checked: candidates.length, reminded, skipped };
 }

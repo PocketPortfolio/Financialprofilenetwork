@@ -38,6 +38,7 @@ export async function sendHitlEmail(opts: {
   rejectUrl: string;
   priorityPhone?: boolean;
   reminder?: boolean;
+  failedShip?: boolean;
 }): Promise<{ id?: string; error?: string; to?: string; from?: string }> {
   const lines = opts.state.brief_lines.length
     ? opts.state.brief_lines
@@ -45,9 +46,11 @@ export async function sendHitlEmail(opts: {
   const to = hitlTo();
   const from = hitlFrom();
 
-  const remindNote = opts.reminder
-    ? 'Prior Approve link expired. Fresh links below — PR still open awaiting decision.'
-    : null;
+  const remindNote = opts.failedShip
+    ? 'Prior Approve did not ship. Fresh links below — PR still open until you Approve a successful ship or close/Hold.'
+    : opts.reminder
+      ? 'Prior Approve link expired. Fresh links below — PR still open awaiting decision.'
+      : null;
 
   // Plain text: never put raw URLs on adjacent lines Gmail may glue into one broken link.
   const text = [

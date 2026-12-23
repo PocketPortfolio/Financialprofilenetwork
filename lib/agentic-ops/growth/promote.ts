@@ -1,4 +1,5 @@
 import { getBranchHeadSha, mergeBranchToMain } from '../github-api';
+import { recoverGrowthHitlAfterFailedShip } from './hitl-remind';
 import {
   appendGrowthTrace,
   getGrowthExperiment,
@@ -39,6 +40,20 @@ function isDryPatchSha(sha: string | null | undefined): boolean {
 }
 
 export async function promoteGrowthAfterApproval(
+  experimentId: string
+): Promise<{ ok: boolean; detail: string; state?: GrowthExperimentState }> {
+  const result = await promoteGrowthAfterApprovalInner(experimentId);
+  if (!result.ok && result.state?.stage === 'FAILED' && result.state.hitl_status === 'APPROVED') {
+    const recovered = await recoverGrowthHitlAfterFailedShip(result.state);
+    if (recovered.ok) {
+      const reopened = await getGrowthExperiment(experimentId);
+      return { ...result, state: reopened || result.state };
+    }
+  }
+  return result;
+}
+
+async function promoteGrowthAfterApprovalInner(
   experimentId: string
 ): Promise<{ ok: boolean; detail: string; state?: GrowthExperimentState }> {
   const state = await getGrowthExperiment(experimentId);

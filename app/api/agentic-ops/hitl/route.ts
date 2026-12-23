@@ -112,6 +112,9 @@ export async function POST(request: Request) {
             'APPROVED but ship/risk-register honour blocked.',
             `Error: ${promoted.error}`,
             `Incident: ${payload.incident_id}`,
+            promoted.state?.stage === 'HITL_AWAITING'
+              ? 'Ship did not complete. A fresh Approve card is being sent while the PR stays open.'
+              : 'Ship did not complete. Harness will re-issue HITL while the PR stays open, after any active freeze lifts.',
             'Harness is incomplete unless merge + risk register succeed after Approve.',
           ].join('\n'),
       promoted.state?.stage ?? null
