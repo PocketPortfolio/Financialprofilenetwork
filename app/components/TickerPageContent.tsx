@@ -60,7 +60,7 @@ export default function TickerPageContent({
               availability: 'https://schema.org/LimitedAvailability',
               description: '£12/mo or £100/yr. Sovereign Sync (Google Drive or OneDrive), unlimited API access, priority support, and permanent Founder badge. Cancel anytime.',
               url: 'https://www.pocketportfolio.app/sponsor',
-              priceValidUntil: '2026-12-31'
+              priceValidUntil: '2027-12-31'
             }
           ],
           description: `Free, privacy-first portfolio tracker for ${normalizedSymbol}. No login required. Upgrade to Founder's Club (£12/mo or £100/yr) for Sovereign Sync and unlimited API access.`,

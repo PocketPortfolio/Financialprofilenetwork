@@ -79,10 +79,13 @@ export function scoreCommercialLift(opts: {
   readoutLeads: number;
   baselineClicks: number;
   readoutClicks: number;
+  baselinePaidKeys?: number;
+  readoutPaidKeys?: number;
 }): { polarity: 'positive' | 'negative' | 'flat'; delta: number; lift: number } {
   const leadDelta = opts.readoutLeads - opts.baselineLeads;
   const clickDelta = opts.readoutClicks - opts.baselineClicks;
-  const lift = leadDelta * 10 + clickDelta;
+  const paidDelta = (opts.readoutPaidKeys ?? 0) - (opts.baselinePaidKeys ?? 0);
+  const lift = leadDelta * 10 + paidDelta * 20 + clickDelta;
   if (lift > 0) return { polarity: 'positive', delta: Math.min(5, 1 + lift / 10), lift };
   if (lift < 0) return { polarity: 'negative', delta: -1, lift };
   return { polarity: 'flat', delta: 0, lift: 0 };

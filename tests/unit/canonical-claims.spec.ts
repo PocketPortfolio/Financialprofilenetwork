@@ -286,7 +286,7 @@ describe('Dual-Surface Bifurcation SSOT (CEO mandate 2026-05-15)', () => {
     expect(paths).toContain('/open-intelligence');
   });
 
-  test('Pocket→Open 301 matrix matches OPEN_ALIAS_ROUTES except retained /press', () => {
+  test('Pocket→Open 301 matrix matches OPEN_ALIAS_ROUTES except retained /press and /sponsor', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const {
       OPEN_ALIAS_POCKET_TO_OPEN_PATHS,
@@ -296,7 +296,7 @@ describe('Dual-Surface Bifurcation SSOT (CEO mandate 2026-05-15)', () => {
       OPEN_ALIAS_POCKET_RETAINED_PATHS: readonly string[];
     };
 
-    expect(OPEN_ALIAS_POCKET_RETAINED_PATHS).toEqual(['/press']);
+    expect(OPEN_ALIAS_POCKET_RETAINED_PATHS).toEqual(['/press', '/sponsor']);
     const expected = OPEN_ALIAS_ROUTES.map((r) => r.path).filter(
       (p) => !OPEN_ALIAS_POCKET_RETAINED_PATHS.includes(p),
     );

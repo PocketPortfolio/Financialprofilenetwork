@@ -126,7 +126,7 @@ export default async function TrackTickerRiskPage({ params }: { params: Promise<
                   availability: 'https://schema.org/LimitedAvailability',
                   description: '£12/mo or £100/yr. Sovereign Sync (Google Drive), unlimited API access, priority support, and permanent Founder badge. Cancel anytime.',
                   url: 'https://www.pocketportfolio.app/sponsor',
-                  priceValidUntil: '2026-12-31'
+                  priceValidUntil: '2027-12-31'
                 },
                 {
                   '@type': 'Offer',

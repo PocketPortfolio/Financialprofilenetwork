@@ -46,11 +46,40 @@ function ymd(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-function dateWindow(days: number): { startDate: string; endDate: string } {
+function dateWindow(days: number, lagDays = 0): { startDate: string; endDate: string } {
   const end = new Date();
-  const start = new Date();
+  end.setUTCDate(end.getUTCDate() - lagDays);
+  const start = new Date(end);
   start.setUTCDate(start.getUTCDate() - days);
   return { startDate: ymd(start), endDate: ymd(end) };
+}
+
+export async function fetchGscQueryPageMetrics(
+  siteUrl: string,
+  days = 7,
+  dataState: GscDataState = 'final',
+): Promise<GscQueryPageMetric[]> {
+  const token = await getGrowthGoogleAccessToken();
+  const { startDate, endDate } = dateWindow(days, dataState === 'final' ? 2 : 0);
+  const json = await gscAnalyticsQuery(token, siteUrl, {
+    startDate,
+    endDate,
+    dimensions: ['query', 'page'],
+    rowLimit: 500,
+    dataState,
+  });
+  return (json.rows ?? []).map((row) => {
+    const impressions = row.impressions ?? 0;
+    const clicks = row.clicks ?? 0;
+    return {
+      query: row.keys?.[0] ?? '',
+      page: row.keys?.[1] ?? '',
+      clicks,
+      impressions,
+      position: row.position ?? 0,
+      ctr: impressions > 0 ? clicks / impressions : 0,
+    };
+  });
 }
 
 export function gscPocketSiteUrl(): string {
@@ -181,19 +210,31 @@ export type GscPagePathMetric = {
  * Page-dimension rows for Growth harness seed paths (7d default).
  * Matches path prefix against GSC page URLs (strips origin).
  */
+export type GscDataState = 'all' | 'final';
+
+export interface GscQueryPageMetric {
+  query: string;
+  page: string;
+  clicks: number;
+  impressions: number;
+  position: number;
+  ctr: number;
+}
+
 export async function fetchGscPathMetrics(
   siteUrl: string,
   pathPrefixes: string[],
-  days = 7
+  days = 7,
+  dataState: GscDataState = 'all',
 ): Promise<GscPagePathMetric[]> {
   const token = await getGrowthGoogleAccessToken();
-  const { startDate, endDate } = dateWindow(days);
+  const { startDate, endDate } = dateWindow(days, dataState === 'final' ? 2 : 0);
   const json = await gscAnalyticsQuery(token, siteUrl, {
     startDate,
     endDate,
     dimensions: ['page'],
-    rowLimit: 250,
-    dataState: 'all',
+    rowLimit: 500,
+    dataState,
   });
 
   const prefixes = pathPrefixes.map((p) => (p.startsWith('/') ? p : `/${p}`));
@@ -201,12 +242,15 @@ export async function fetchGscPathMetrics(
 
   for (const row of json.rows ?? []) {
     const page = String(row.keys?.[0] ?? '');
-    const pathOnly = page.replace(/^https?:\/\/[^/]+/i, '') || page;
-    const pathNoQuery = pathOnly.split('?')[0] || '/';
+    const stripped = page.replace(/^https?:\/\/[^/]+/i, '');
+    const pathOnly = stripped || '/';
+    const pathNoQuery = (pathOnly.split('?')[0] || '/').replace(/\/$/, '') || '/';
     const match = prefixes.find((p) => {
-      if (pathNoQuery === p) return true;
+      const prefix = (p.replace(/\/$/, '') || '/');
+      if (pathNoQuery === prefix) return true;
       // Roll up child URLs only for import wedges; hubs stay exact.
-      if (p === '/import' && pathNoQuery.startsWith('/import/')) return true;
+      if (prefix === '/import' && pathNoQuery.startsWith('/import/')) return true;
+      if (prefix === '/learn' && pathNoQuery.startsWith('/learn/')) return true;
       return false;
     });
     if (!match) continue;

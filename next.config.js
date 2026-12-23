@@ -1,7 +1,7 @@
 /**
  * B2B routes migrated off Pocket — 301 to www.openportfolio.co.uk.
  * Path list SSOT: lib/open-alias-pocket-to-open-paths.cjs (tested against OPEN_ALIAS_ROUTES).
- * Excludes `/press` only: consumer press hub stays on Pocket.
+ * Excludes `/press` (consumer media hub) and `/sponsor` (Pocket Founders checkout).
  */
 const {
   OPEN_ALIAS_POCKET_TO_OPEN_PATHS,

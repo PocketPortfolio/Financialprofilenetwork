@@ -2,11 +2,12 @@ import { Metadata } from 'next';
 import Script from 'next/script';
 
 export const metadata: Metadata = {
-  title: 'Support Pocket Portfolio | Pricing & Sponsorship',
-  description: 'Choose a sponsorship tier: Code Supporter ($50/year), Developer Utility ($200/year), Corporate Ecosystem ($1,000/year), or UK Founder\'s Club (subscription).',
+  title: { absolute: 'Founders Club Pricing | Pocket Portfolio' },
+  description:
+    'Pocket Portfolio Founders Club £12/mo or £100/yr. Free local-first tier. Code Supporter, Developer Utility, and Corporate options.',
   openGraph: {
-    title: 'Support Pocket Portfolio - Pricing & Sponsorship',
-    description: 'Help us build the best open-source portfolio tracker. Choose a tier that works for you.',
+    title: 'Founders Club Pricing | Pocket Portfolio',
+    description: 'Founders Club £12/mo or £100/yr. Free local-first portfolio tracker.',
     url: 'https://www.pocketportfolio.app/sponsor',
     siteName: 'Pocket Portfolio',
     type: 'website',
@@ -34,7 +35,7 @@ export default function SponsorLayout({
         "name": "UK Founder's Club (Subscription)",
         "price": "100.00",
         "priceCurrency": "GBP",
-        "priceValidUntil": "2026-12-31",
+        "priceValidUntil": "2027-12-31",
         "availability": "https://schema.org/LimitedAvailability",
         "description": "Paid membership. Includes unlimited API access, Discord priority, and Founder badge.",
         "url": "https://www.pocketportfolio.app/sponsor"
@@ -44,7 +45,7 @@ export default function SponsorLayout({
         "name": "Code Supporter (Annual)",
         "price": "50.00",
         "priceCurrency": "USD",
-        "priceValidUntil": "2026-12-31",
+        "priceValidUntil": "2027-12-31",
         "availability": "https://schema.org/InStock",
         "description": "Annual subscription at $50/year. Support the npm package development.",
         "url": "https://www.pocketportfolio.app/sponsor"
@@ -54,7 +55,7 @@ export default function SponsorLayout({
         "name": "Developer Utility (Annual)",
         "price": "200.00",
         "priceCurrency": "USD",
-        "priceValidUntil": "2026-12-31",
+        "priceValidUntil": "2027-12-31",
         "availability": "https://schema.org/InStock",
         "description": "Annual subscription at $200/year. Priority access to Roadmap & Insider Discord. Unlimited API calls, stock price and market data.",
         "url": "https://www.pocketportfolio.app/sponsor"
@@ -64,7 +65,7 @@ export default function SponsorLayout({
         "name": "Corporate Ecosystem (Annual)",
         "price": "1000.00",
         "priceCurrency": "USD",
-        "priceValidUntil": "2026-12-31",
+        "priceValidUntil": "2027-12-31",
         "availability": "https://schema.org/InStock",
         "description": "Annual subscription at $1,000/year. Logo on README, priority support, and Sovereign Sync (2 seats).",
         "url": "https://www.pocketportfolio.app/sponsor"

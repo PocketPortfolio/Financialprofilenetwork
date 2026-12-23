@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { verifyVercelCron } from '@/lib/cron/verify-vercel-cron';
+import { runGrowthIntegrity } from '@/lib/agentic-ops/growth/integrity';
 import { runGrowthMaintenance } from '@/lib/agentic-ops/growth/loop';
 import { runGrowthEvalTick } from '@/lib/agentic-ops/growth/pipeline';
 
@@ -19,6 +20,25 @@ export async function GET(request: Request) {
 
   try {
     const maintenance = await runGrowthMaintenance();
+    const integrity = await runGrowthIntegrity({ liveTelemetry: true });
+    if (!integrity.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          detail: 'integrity_fail',
+          integrity: {
+            status: integrity.status,
+            failed: integrity.failed,
+            degraded: integrity.degraded,
+          },
+          experiment_id: null,
+          maintenance,
+          tick_limit: 0,
+        },
+        { status: 503 },
+      );
+    }
+
     const result = await runGrowthEvalTick({
       dryRun: false,
       forceSeed: false,
@@ -34,6 +54,11 @@ export async function GET(request: Request) {
       preview_url: result.experiment?.preview_url ?? null,
       patch_commit_sha: result.experiment?.patch_commit_sha ?? null,
       maintenance,
+      integrity: {
+        status: integrity.status,
+        failed: integrity.failed,
+        degraded: integrity.degraded,
+      },
       tick_limit: 1,
     });
   } catch (e) {

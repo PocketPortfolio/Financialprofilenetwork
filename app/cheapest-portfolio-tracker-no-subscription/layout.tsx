@@ -1,22 +1,18 @@
 import { Metadata } from 'next';
-import ProductionNavbar from '@/app/components/marketing/ProductionNavbar';
-import SEOPageTracker from '@/app/components/SEOPageTracker';
+import { generateMetadata as genMeta } from '@/app/lib/seo/meta';
+
+const TITLE = 'Cheap Portfolio Management Software';
+const DESCRIPTION =
+  'Cheap portfolio management software with a free local-first tier. Founders Club £12/mo or £100/yr. Import broker CSVs — no open banking.';
 
 export const metadata: Metadata = {
-  title: 'Cheapest Portfolio Tracker with No Subscription | Pocket Portfolio',
-  description: 'Pocket Portfolio offers a £100 lifetime deal with no subscription fees. Or use our completely free tier forever. The cheapest portfolio tracker with no monthly subscription.',
-  openGraph: {
-    title: 'Cheapest Portfolio Tracker with No Subscription - Pocket Portfolio',
-    description: '£100 lifetime deal or free forever. No monthly subscription required. Local-first privacy.',
-    url: 'https://www.pocketportfolio.app/cheapest-portfolio-tracker-no-subscription',
-    siteName: 'Pocket Portfolio',
-    type: 'website',
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Cheapest Portfolio Tracker with No Subscription',
-    description: '£100 lifetime deal or free forever. No monthly subscription.',
-  },
+  ...genMeta({
+    title: TITLE,
+    description: DESCRIPTION,
+    path: '/cheapest-portfolio-tracker-no-subscription',
+  }),
+  title: { absolute: `${TITLE} | Pocket Portfolio` },
+  description: DESCRIPTION,
 };
 
 export default function CheapestPortfolioTrackerLayout({
@@ -26,4 +22,3 @@ export default function CheapestPortfolioTrackerLayout({
 }) {
   return <>{children}</>;
 }
-

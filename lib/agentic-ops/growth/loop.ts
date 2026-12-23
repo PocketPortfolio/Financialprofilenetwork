@@ -70,24 +70,46 @@ export async function runGrowthReadouts(): Promise<
   const snapshot = await collectTelemetrySnapshot();
   const out: Array<{ experiment_id: string; which: '72h' | '7d'; ok: boolean }> = [];
   const now = Date.now();
+  if (snapshot.sources.gsc !== 'OK' || snapshot.sources.firestore_leads !== 'OK') {
+    for (const state of promoted) {
+      if (!isRealPromotedShip(state)) continue;
+      if (!state.attribution?.readout_72h) {
+        out.push({ experiment_id: state.experiment_id, which: '72h', ok: false });
+      } else if (!state.attribution?.readout_7d) {
+        out.push({ experiment_id: state.experiment_id, which: '7d', ok: false });
+      }
+    }
+    return out;
+  }
 
   for (const state of promoted) {
     if (!isRealPromotedShip(state)) continue;
     const started = Date.parse(state.attribution?.clock_started_at || state.updated_at || '');
     if (!Number.isFinite(started)) continue;
     const ageH = (now - started) / 3_600_000;
-    const path = snapshot.paths.find((p) => p.path === state.target_path);
-    const metrics = {
-      leads: path?.leads_7d ?? 0,
+    const path = snapshot.paths.find(
+      (p) => p.path === state.target_path && (p.surface ? p.surface === state.surface : true),
+    );
+    const paid = snapshot.founders?.stripe_paid_keys ?? 0;
+    const metrics72 = {
+      leads: snapshot.open_leads_72h ?? path?.leads_7d ?? 0,
+      clicks: path?.clicks_72h ?? 0,
+      paid_keys: paid,
+      window: '72h',
+    };
+    const metrics7 = {
+      leads: snapshot.open_leads_7d ?? path?.leads_7d ?? 0,
       clicks: path?.clicks_7d ?? 0,
+      paid_keys: paid,
+      window: snapshot.gsc_freshness === 'final' ? '7d_final' : '7d',
     };
 
     if (ageH >= 72 && !state.attribution?.readout_72h) {
-      const written = await writeGrowthReadout(state.experiment_id, '72h', metrics);
+      const written = await writeGrowthReadout(state.experiment_id, '72h', metrics72);
       out.push({ experiment_id: state.experiment_id, which: '72h', ok: Boolean(written) });
     }
     if (ageH >= 168 && !state.attribution?.readout_7d) {
-      const written = await writeGrowthReadout(state.experiment_id, '7d', metrics);
+      const written = await writeGrowthReadout(state.experiment_id, '7d', metrics7);
       out.push({ experiment_id: state.experiment_id, which: '7d', ok: Boolean(written) });
     }
 

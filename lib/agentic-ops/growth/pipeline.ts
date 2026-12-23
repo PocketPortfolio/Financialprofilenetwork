@@ -3,6 +3,7 @@ import { createHitlTokenPair } from '../hitl-token';
 import { verifyAeoSsot } from '../../aeo/verify-aeo-ssot';
 import { pickNextHypothesis } from './analyst';
 import { collectTelemetrySnapshot } from './connectors';
+import { runGrowthIntegrity } from './integrity';
 import { buildBriefLines, evaluateAllGates } from './gates';
 import {
   appendGrowthTrace,
@@ -49,6 +50,17 @@ export async function runGrowthEvalTick(opts?: {
     Boolean(opts?.forceSeed) ||
     dryRun ||
     process.env.GROWTH_FORCE_SEED === '1';
+
+  if (!dryRun && !opts?.fixtureTelemetry) {
+    const integrity = await runGrowthIntegrity({ liveTelemetry: true });
+    if (!integrity.ok) {
+      return {
+        ok: false,
+        detail: `integrity_fail:${integrity.failed.join(',')}`,
+        experiment: null,
+      };
+    }
+  }
 
   const locks = await listActiveObservationLocks();
   const lockedUrls = new Set(locks.map((l) => l.target_url));

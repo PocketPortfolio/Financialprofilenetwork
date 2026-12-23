@@ -4,7 +4,7 @@ import { OPEN_URLS, SURFACE_ORG } from '../../../lib/canonical-claims';
 import { openPageSocial } from '../shared-metadata';
 
 export const metadata: Metadata = {
-  title: `CTO and CISO Architecture Briefs · ${SURFACE_ORG.open.name}`,
+  title: { absolute: `CTO and CISO Architecture Briefs | ${SURFACE_ORG.open.name}` },
   description:
     'Architecture briefs for CISOs and CTOs: sovereign AI, DORA, edge ingestion, and design partnership.',
   alternates: { canonical: OPEN_URLS.learnHub },

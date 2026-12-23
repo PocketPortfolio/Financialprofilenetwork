@@ -13,7 +13,7 @@
  *   tests/canonical-claims.spec.ts will fail in CI.
  */
 
-export const LAST_HUMAN_VERIFIED = '2026-12-02' as const;
+export const LAST_HUMAN_VERIFIED = '2026-12-23' as const;
 /**
  * Google ProfilePage / rich-result validators require ISO 8601 DateTime
  * (time + timezone). Date-only `YYYY-MM-DD` triggers GSC
@@ -289,15 +289,15 @@ export const NUMBERS_SNAPSHOT: ReadonlyArray<SnapshotRow> = [
   {
     label: 'Aggregate all-time downloads · 11 @pocket-portfolio/* packages',
     // Fallback floor only — /press overlays live /api/npm-stats via withLiveNpmReceipts.
-    value: 17561,
+    value: 19319,
     numbersPackRowId: 'TRAC-01',
-    asOf: '2026-12-02',
+    asOf: '2026-12-23',
   },
   {
     label: 'Aggregate last-30-day downloads',
-    value: 711,
+    value: 1927,
     numbersPackRowId: 'TRAC-02',
-    asOf: '2026-12-02',
+    asOf: '2026-12-23',
   },
   {
     /** Soft — excluded from agent llms feeds until re-verified (A3). Kept for press overlay hooks. */
@@ -324,31 +324,31 @@ export const NUMBERS_SNAPSHOT: ReadonlyArray<SnapshotRow> = [
     label: 'Production launch · soft anchor',
     value: 'October 2025',
     numbersPackRowId: 'TRAC-11',
-    asOf: '2026-12-02',
+    asOf: '2026-12-23',
   },
   {
     label: 'Broker adapter floor in @pocket-portfolio/importer',
     value: 19,
     numbersPackRowId: 'SDK-04',
-    asOf: '2026-12-02',
+    asOf: '2026-12-23',
   },
   {
     label: 'GDPR Art. 83(5) maximum administrative fine',
     value: '€20M or 4% of worldwide annual turnover',
     numbersPackRowId: 'REG-01',
-    asOf: '2026-12-02',
+    asOf: '2026-12-23',
   },
   {
     label: 'EU AI Act Art. 99 Tier 1 maximum fine',
     value: '€35M or 7% of worldwide annual turnover',
     numbersPackRowId: 'REG-03',
-    asOf: '2026-12-02',
+    asOf: '2026-12-23',
   },
   {
     label: 'IBM Cost-of-a-Data-Breach 2025 · Financial Services vertical',
     value: '£4.45M (~$5.56M USD)',
     numbersPackRowId: 'CODB-01',
-    asOf: '2026-12-02',
+    asOf: '2026-12-23',
   },
 ];
 

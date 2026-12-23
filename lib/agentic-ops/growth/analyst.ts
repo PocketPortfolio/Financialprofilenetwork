@@ -22,6 +22,11 @@ const TEMPLATES: Record<
     hypothesis:
       'Top-of-page SSR ZDR-vs-edge comparison table + CTA copy lifts clicks and #architecture-contact submissions.',
   },
+  'open:/architecture:S1b': {
+    parameter_class: 'meta_jsonld_hygiene',
+    hypothesis:
+      'Architecture page-1 SERP title and description repair recovers clicks from zero-click impressions.',
+  },
   'open:/architecture:S2': {
     parameter_class: 'buyer_noun_h2',
     hypothesis:
@@ -47,10 +52,40 @@ const TEMPLATES: Record<
     hypothesis:
       'Learn-hub SERP title and H1 buyer nouns lift striking-distance CTR from zero-click impressions.',
   },
+  'open:/learn:S1b': {
+    parameter_class: 'meta_jsonld_hygiene',
+    hypothesis:
+      'Learn-hub page-1 CTR collapse is a snippet problem: title, description, and H1 buyer nouns.',
+  },
   'open:/learn:S2': {
     parameter_class: 'buyer_noun_h2',
     hypothesis:
       'Learn-hub H1 aimed at CISO/CTO diligence increases architecture-review lead rate from zero.',
+  },
+  'open:/:S1': {
+    parameter_class: 'meta_jsonld_hygiene',
+    hypothesis:
+      'Open home SERP title and description lift striking-distance CTR toward architecture-review leads.',
+  },
+  'open:/:S1b': {
+    parameter_class: 'meta_jsonld_hygiene',
+    hypothesis:
+      'Open home page-1 CTR collapse is repaired with a buyer-noun title and 30-minute review CTA.',
+  },
+  'open:/:S2': {
+    parameter_class: 'buyer_noun_h2',
+    hypothesis:
+      'Open home H1 and contact path aimed at CISO/CTO diligence lift qualified lead rate from zero.',
+  },
+  'open:/tier1designpartner:S1': {
+    parameter_class: 'meta_jsonld_hygiene',
+    hypothesis:
+      'Tier 1 design-partner SERP title and description lift striking-distance CTR.',
+  },
+  'open:/tier1designpartner:S1b': {
+    parameter_class: 'meta_jsonld_hygiene',
+    hypothesis:
+      'Tier 1 design-partner page-1 CTR collapse is a snippet and H1 buyer-noun problem.',
   },
   'pocket:/import:S1': {
     parameter_class: 'broker_fact_injection',
@@ -61,6 +96,31 @@ const TEMPLATES: Record<
     parameter_class: 'import_wedge_cta',
     hypothesis:
       'ISA/SIPP/GIA multi-broker CTA sharpening on /import lifts CTR without touching importer core.',
+  },
+  'pocket:/cheapest-portfolio-tracker-no-subscription:S1': {
+    parameter_class: 'meta_jsonld_hygiene',
+    hypothesis:
+      'Cheap portfolio management software SERP title and description match the query so page-1 impressions convert to clicks.',
+  },
+  'pocket:/cheapest-portfolio-tracker-no-subscription:S1b': {
+    parameter_class: 'meta_jsonld_hygiene',
+    hypothesis:
+      'Page-1 CTR collapse on cheap portfolio management software is repaired with query-matched title, description, and H1 plus Founders £12/£100.',
+  },
+  'pocket:/sponsor:S7': {
+    parameter_class: 'meta_jsonld_hygiene',
+    hypothesis:
+      'Pocket /sponsor must stay on the Pocket host with Founders £12/mo or £100/yr schema so Stripe checkout is reachable.',
+  },
+  'pocket:/sponsor:S1b': {
+    parameter_class: 'meta_jsonld_hygiene',
+    hypothesis:
+      'Founders SERP title and description on Pocket /sponsor convert page-1 impressions into checkout visits.',
+  },
+  'pocket:/:S1b': {
+    parameter_class: 'meta_jsonld_hygiene',
+    hypothesis:
+      'Pocket home page-1 CTR collapse is repaired with a local-first CSV tracker title and description.',
   },
   'pocket:/compare/uk-portfolio-trackers-without-open-banking:S1': {
     parameter_class: 'ssr_comparison_table_and_cta_copy',
@@ -82,14 +142,22 @@ function defaultTemplate(signal: FiredSignal): {
   parameter_class: GrowthParameterClass;
   hypothesis: string;
 } {
-  if (signal.surface === 'open') {
-    return TEMPLATES['open:/architecture:S2'];
-  }
+  const keyed = TEMPLATES[templateKey(signal)];
+  if (keyed) return keyed;
   if (signal.target_path.startsWith('/learn')) {
     return TEMPLATES['open:/learn:S1'];
   }
   if (signal.target_path.startsWith('/import')) {
     return TEMPLATES['pocket:/import:S6'];
+  }
+  if (signal.target_path.includes('cheapest-portfolio-tracker')) {
+    return TEMPLATES['pocket:/cheapest-portfolio-tracker-no-subscription:S1b'];
+  }
+  if (signal.target_path === '/sponsor') {
+    return TEMPLATES['pocket:/sponsor:S7'];
+  }
+  if (signal.surface === 'open') {
+    return TEMPLATES['open:/architecture:S2'];
   }
   return TEMPLATES['pocket:/compare/uk-portfolio-trackers-without-open-banking:S6'];
 }

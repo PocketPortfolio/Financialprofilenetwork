@@ -92,7 +92,7 @@ export default function CheapestPortfolioTrackerPage() {
               letterSpacing: '-0.03em',
               color: 'var(--text)'
             }}>
-              Cheapest Portfolio Tracker with <span style={{ color: 'var(--accent-warm)' }}>No Subscription</span>
+              Cheap Portfolio <span style={{ color: 'var(--accent-warm)' }}>Management Software</span>
             </h1>
             <p style={{
               fontSize: 'clamp(1.125rem, 2vw, 1.5rem)',
@@ -101,7 +101,7 @@ export default function CheapestPortfolioTrackerPage() {
               maxWidth: '700px',
               margin: '0 auto 32px auto'
             }}>
-              Use our <strong>completely free tier</strong> forever — no subscription required. 
+              Cheap portfolio management software with a <strong>completely free tier</strong> forever — no subscription required.
               Or optionally upgrade to <strong style={{ color: 'var(--accent-warm)' }}>Founders Club</strong> from £12/mo or £100/yr.
             </p>
             <div style={{

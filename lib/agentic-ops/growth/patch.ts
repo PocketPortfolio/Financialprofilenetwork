@@ -43,6 +43,32 @@ export function planPatchFiles(hyp: Hyp): PatchPlan {
     };
   }
 
+  if (hyp.signal.target_path === '/tier1designpartner') {
+    return {
+      branch: branchBase,
+      files: [
+        {
+          path: 'lib/canonical-claims.ts',
+          note: 'Tier 1 design-partner headline / SERP buyer noun',
+        },
+      ],
+      claimText: hyp.hypothesis,
+    };
+  }
+
+  if (hyp.signal.surface === 'open' && hyp.signal.target_path === '/') {
+    return {
+      branch: branchBase,
+      files: [
+        {
+          path: 'app/open/page.tsx',
+          note: 'Open home SERP title and description',
+        },
+      ],
+      claimText: hyp.hypothesis,
+    };
+  }
+
   if (hyp.signal.surface === 'open') {
     return {
       branch: branchBase,
@@ -71,6 +97,49 @@ export function planPatchFiles(hyp: Hyp): PatchPlan {
         {
           path: 'app/import/page.tsx',
           note: 'Import wedge SERP title, description, and H1',
+        },
+      ],
+      claimText: hyp.hypothesis,
+    };
+  }
+
+  if (hyp.signal.target_path.includes('cheapest-portfolio-tracker')) {
+    return {
+      branch: branchBase,
+      files: [
+        {
+          path: 'app/cheapest-portfolio-tracker-no-subscription/layout.tsx',
+          note: 'Cheap portfolio management software SERP title and description',
+        },
+        {
+          path: 'app/cheapest-portfolio-tracker-no-subscription/page.tsx',
+          note: 'Cheap portfolio management software H1',
+        },
+      ],
+      claimText: hyp.hypothesis,
+    };
+  }
+
+  if (hyp.signal.target_path === '/sponsor') {
+    return {
+      branch: branchBase,
+      files: [
+        {
+          path: 'app/sponsor/layout.tsx',
+          note: 'Founders Club SERP title and description on Pocket host',
+        },
+      ],
+      claimText: hyp.hypothesis,
+    };
+  }
+
+  if (hyp.signal.surface === 'pocket' && hyp.signal.target_path === '/') {
+    return {
+      branch: branchBase,
+      files: [
+        {
+          path: 'app/lib/seo/meta.ts',
+          note: 'Pocket home SERP title and description',
         },
       ],
       claimText: hyp.hypothesis,
@@ -234,15 +303,15 @@ export function mutateAllowlistedFile(opts: {
   if (opts.path === 'app/open/learn/layout.tsx') {
     const serp = applyPairs(next, [
       {
-        needle: 'Institutional Architecture Briefs',
-        a: 'CTO and CISO Architecture Briefs',
-        b: 'Institutional Architecture Briefs',
+        needle: 'CTO and CISO Architecture Briefs',
+        a: 'CISO and CTO Architecture Briefs',
+        b: 'CTO and CISO Architecture Briefs',
       },
       {
         needle:
-          'Published architecture briefs for CTOs and CISOs — sovereign AI, DORA/EU AI Act, edge ingestion, and enterprise design partnership.',
-        a: 'Architecture briefs for CISOs and CTOs: sovereign AI, DORA, edge ingestion, and design partnership.',
-        b: 'Published architecture briefs for CTOs and CISOs — sovereign AI, DORA/EU AI Act, edge ingestion, and enterprise design partnership.',
+          'Architecture briefs for CISOs and CTOs: sovereign AI, DORA, edge ingestion, and design partnership.',
+        a: 'CISO and CTO architecture briefs: sovereign AI, DORA, edge ingestion, design partnership.',
+        b: 'Architecture briefs for CISOs and CTOs: sovereign AI, DORA, edge ingestion, and design partnership.',
       },
     ]);
     next = serp.content;
@@ -252,13 +321,90 @@ export function mutateAllowlistedFile(opts: {
   if (opts.path === 'lib/canonical-claims.ts') {
     const h1 = applyPairs(next, [
       {
-        needle: "title: 'Institutional Architecture Briefs'",
-        a: "title: 'Architecture Briefs for CTOs and CISOs'",
-        b: "title: 'Institutional Architecture Briefs'",
+        needle: "title: 'Architecture Briefs for CTOs and CISOs'",
+        a: "title: 'CISO and CTO Architecture Briefs'",
+        b: "title: 'Architecture Briefs for CTOs and CISOs'",
+      },
+      {
+        needle: "headline: 'The Open Portfolio design partnership for wealth-tech BYOC.'",
+        a: "headline: 'CISO design partnership for wealth-tech BYOC.'",
+        b: "headline: 'The Open Portfolio design partnership for wealth-tech BYOC.'",
       },
     ]);
     next = h1.content;
     changed = changed || h1.changed;
+  }
+
+  if (opts.path === 'app/cheapest-portfolio-tracker-no-subscription/layout.tsx') {
+    const serp = applyPairs(next, [
+      {
+        needle: 'Cheap Portfolio Management Software',
+        a: 'Cheap Portfolio Tracker Software',
+        b: 'Cheap Portfolio Management Software',
+      },
+      {
+        needle:
+          'Cheap portfolio management software with a free local-first tier. Founders Club £12/mo or £100/yr. Import broker CSVs — no open banking.',
+        a: 'Cheap portfolio tracker software with a free local-first tier. Founders Club £12/mo or £100/yr. Import CSVs — no open banking.',
+        b: 'Cheap portfolio management software with a free local-first tier. Founders Club £12/mo or £100/yr. Import broker CSVs — no open banking.',
+      },
+    ]);
+    next = serp.content;
+    changed = changed || serp.changed;
+  }
+
+  if (opts.path === 'app/cheapest-portfolio-tracker-no-subscription/page.tsx') {
+    const h1 = applyPairs(next, [
+      {
+        needle: 'Cheap Portfolio <span style={{ color: \'var(--accent-warm)\' }}>Management Software</span>',
+        a: 'Cheap Portfolio <span style={{ color: \'var(--accent-warm)\' }}>Tracker Software</span>',
+        b: 'Cheap Portfolio <span style={{ color: \'var(--accent-warm)\' }}>Management Software</span>',
+      },
+    ]);
+    next = h1.content;
+    changed = changed || h1.changed;
+  }
+
+  if (opts.path === 'app/sponsor/layout.tsx') {
+    const serp = applyPairs(next, [
+      {
+        needle: 'Founders Club Pricing | Pocket Portfolio',
+        a: 'Founders Club £12/mo or £100/yr | Pocket Portfolio',
+        b: 'Founders Club Pricing | Pocket Portfolio',
+      },
+      {
+        needle:
+          'Pocket Portfolio Founders Club £12/mo or £100/yr. Free local-first tier. Code Supporter, Developer Utility, and Corporate options.',
+        a: 'Founders Club £12/mo or £100/yr. Free local-first portfolio tracker. Optional Code, Developer, and Corporate plans.',
+        b: 'Pocket Portfolio Founders Club £12/mo or £100/yr. Free local-first tier. Code Supporter, Developer Utility, and Corporate options.',
+      },
+    ]);
+    next = serp.content;
+    changed = changed || serp.changed;
+  }
+
+  if (opts.path === 'app/open/page.tsx') {
+    const serp = applyPairs(next, [
+      {
+        needle: 'AI on Wealth Data Without a Ledger Warehouse | Open Portfolio',
+        a: 'Private AI on Client Portfolios Without a Warehouse | Open Portfolio',
+        b: 'AI on Wealth Data Without a Ledger Warehouse | Open Portfolio',
+      },
+    ]);
+    next = serp.content;
+    changed = changed || serp.changed;
+  }
+
+  if (opts.path === 'app/lib/seo/meta.ts') {
+    const serp = applyPairs(next, [
+      {
+        needle: 'Pocket Portfolio | Local-First AI CSV Tracker',
+        a: 'Pocket Portfolio | Local-First CSV Portfolio Tracker',
+        b: 'Pocket Portfolio | Local-First AI CSV Tracker',
+      },
+    ]);
+    next = serp.content;
+    changed = changed || serp.changed;
   }
 
   const commercialChanged = next !== stripHarnessComments(opts.content);

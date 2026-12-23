@@ -217,7 +217,7 @@ export async function rejectGrowthAfterHitl(
 export async function writeGrowthReadout(
   experimentId: string,
   which: '72h' | '7d',
-  metrics: { leads: number; clicks: number }
+  metrics: { leads: number; clicks: number; paid_keys?: number; window?: string }
 ): Promise<GrowthExperimentState | null> {
   const state = await getGrowthExperiment(experimentId);
   if (!state || state.stage !== 'PROMOTED') return null;
@@ -227,6 +227,8 @@ export async function writeGrowthReadout(
     readoutLeads: metrics.leads,
     baselineClicks: state.baseline_metric.clicks_7d,
     readoutClicks: metrics.clicks,
+    baselinePaidKeys: state.baseline_metric.pocket_pro_signups_7d,
+    readoutPaidKeys: metrics.paid_keys ?? 0,
   });
 
   const attribution = { ...state.attribution };
@@ -234,6 +236,8 @@ export async function writeGrowthReadout(
     at: new Date().toISOString(),
     leads: metrics.leads,
     clicks: metrics.clicks,
+    paid_keys: metrics.paid_keys ?? 0,
+    window: metrics.window || which,
     lift: scored.lift,
     polarity: scored.polarity,
   };

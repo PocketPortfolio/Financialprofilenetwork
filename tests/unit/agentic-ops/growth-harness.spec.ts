@@ -8,6 +8,8 @@ describe('growth scope + §6b', () => {
       await import('@/lib/agentic-ops/growth/scope');
     expect(isAllowedGrowthPath('lib/aeo/open-buyer-diligence.ts')).toBe(true);
     expect(isAllowedGrowthPath('app/import/page.tsx')).toBe(true);
+    expect(isAllowedGrowthPath('app/cheapest-portfolio-tracker-no-subscription/layout.tsx')).toBe(true);
+    expect(isAllowedGrowthPath('app/sponsor/layout.tsx')).toBe(true);
     expect(isDeniedGrowthPath('middleware.ts')).toBe(true);
     expect(isDeniedGrowthPath('app/api/ai/chat/route.ts')).toBe(true);
     expect(assertGrowthDiffScope(['app/api/secret/route.ts']).ok).toBe(false);
@@ -56,7 +58,23 @@ describe('growth signals', () => {
           leads_7d: 0,
           pocket_pro_signups_7d: 0,
         },
-        'open'
+        'open',
+        0
+      )
+    ).toBe(false);
+    expect(
+      evalS2(
+        {
+          path: '/architecture',
+          impressions_7d: 27,
+          clicks_7d: 0,
+          position_avg: 37,
+          ai_sessions_7d: 0,
+          leads_7d: 0,
+          pocket_pro_signups_7d: 0,
+        },
+        'open',
+        0
       )
     ).toBe(true);
     expect(
@@ -88,6 +106,16 @@ describe('growth signals', () => {
           aeo_hud: 'FIXTURE',
         },
         paths: [],
+        query_rows: [],
+        founders: {
+          pocket_sponsor_status: 200,
+          pocket_sponsor_location: null,
+          pocket_sponsor_ok: true,
+          stripe_configured: true,
+          stripe_paid_keys: 1,
+          detail: 'fixture',
+        },
+        gsc_freshness: 'fixture',
       },
       { forceSeed: true }
     );
@@ -143,6 +171,8 @@ describe('growth HITL + cron contracts', () => {
     expect(src).toContain('verifyVercelCron');
     expect(src).toContain('runGrowthEvalTick');
     expect(src).toContain('runGrowthMaintenance');
+    expect(src).toContain('runGrowthIntegrity');
+    expect(src).toContain('integrity_fail');
   });
 
   it('preview smoke resolves GitHub deployment URLs instead of truncated git aliases', () => {
@@ -251,6 +281,11 @@ export default function ImportPage() {
     expect(fired.some((s) => s.signal_id === 'S4' && s.target_path === '/architecture')).toBe(true);
     expect(fired.some((s) => s.signal_id === 'S5' && s.target_path === '/architecture')).toBe(true);
     expect(fired.some((s) => s.target_path === '/learn')).toBe(true);
+    expect(
+      fired.some(
+        (s) => s.signal_id === 'S1b' && s.target_path === '/cheapest-portfolio-tracker-no-subscription'
+      )
+    ).toBe(true);
   });
 
   it('gates reject denylist and pass clean claim text', async () => {
