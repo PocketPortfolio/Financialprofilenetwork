@@ -114,19 +114,8 @@ function patchedFromAlert(alert: Record<string, unknown>): string | null {
   return null;
 }
 
-async function resolveFirstPatchedVersion(
-  cfg: { token: string; owner: string; repo: string },
-  incidentId: string,
-  packageName?: string
-): Promise<string | null> {
-  const res = await gh(
-    `/repos/${cfg.owner}/${cfg.repo}/dependabot/alerts?state=open&per_page=100`,
-    { token: cfg.token }
-  );
-  if (!res.ok) return null;
-  const data = (await res.json()) as Array<Record<string, unknown>>;
-
-  const alerts = data.map((alert) => {
+function mapDependabotPatchAlerts(data: Array<Record<string, unknown>>) {
+  return data.map((alert) => {
     const adv = (alert.security_advisory ?? {}) as Record<string, unknown>;
     const dep = (alert.dependency ?? {}) as Record<string, unknown>;
     const pkg = (dep.package ?? {}) as Record<string, unknown>;
@@ -136,9 +125,65 @@ async function resolveFirstPatchedVersion(
       first_patched_version: patchedFromAlert(alert),
     };
   });
+}
+
+async function fetchDependabotAlertsByState(
+  cfg: { token: string; owner: string; repo: string },
+  state: 'open' | 'fixed' | 'dismissed' | 'auto_dismissed'
+): Promise<Array<Record<string, unknown>>> {
+  const res = await gh(
+    `/repos/${cfg.owner}/${cfg.repo}/dependabot/alerts?state=${state}&per_page=100`,
+    { token: cfg.token }
+  );
+  if (!res.ok) return [];
+  const data = (await res.json()) as Array<Record<string, unknown>>;
+  return Array.isArray(data) ? data : [];
+}
+
+async function patchedVersionFromAdvisory(
+  cfg: { token: string; owner: string; repo: string },
+  incidentId: string,
+  packageName?: string
+): Promise<string | null> {
+  if (!incidentId.startsWith('GHSA-')) return null;
+  const res = await gh(`/advisories/${incidentId}`, { token: cfg.token });
+  if (!res.ok) return null;
+  const adv = (await res.json()) as {
+    vulnerabilities?: Array<{
+      package?: { name?: string };
+      first_patched_version?: string | null;
+    }>;
+  };
+  const vulns = adv.vulnerabilities || [];
+  const match = packageName
+    ? vulns.find((v) => v.package?.name === packageName)
+    : vulns[0];
+  return match?.first_patched_version ? String(match.first_patched_version) : null;
+}
+
+async function resolveFirstPatchedVersion(
+  cfg: { token: string; owner: string; repo: string },
+  incidentId: string,
+  packageName?: string
+): Promise<string | null> {
+  const states: Array<'open' | 'fixed' | 'dismissed' | 'auto_dismissed'> = [
+    'open',
+    'auto_dismissed',
+    'dismissed',
+    'fixed',
+  ];
+  const alerts = [];
+  for (const state of states) {
+    const data = await fetchDependabotAlertsByState(cfg, state);
+    alerts.push(...mapDependabotPatchAlerts(data));
+  }
 
   // Package-wide MAX patched version — never weaker GHSA short-circuit.
-  return selectTargetPatchedVersion(alerts, incidentId, packageName);
+  const fromAlerts = selectTargetPatchedVersion(alerts, incidentId, packageName);
+  if (fromAlerts) return fromAlerts;
+
+  // Auto-dismissed / closed alerts used to strand ENG_PATCH with no_first_patched_version.
+  return patchedVersionFromAdvisory(cfg, incidentId, packageName);
 }
 
 /** Force npm cache/home into the work dir — Vercel sandbox has no writable $HOME. */

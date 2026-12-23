@@ -109,6 +109,12 @@ export async function GET(request: Request) {
       incident_id: current.incident_id,
       detail: patched.detail,
     });
+    if (!patched.ok) {
+      await transitionStage(current.incident_id, ['ENG_PATCH'], {
+        stage: 'ENG_PATCH',
+        error: `eng_patch:${patched.detail}`,
+      });
+    }
     if (patched.commitSha) {
       await transitionStage(current.incident_id, ['ENG_PATCH'], {
         stage: 'ENG_PATCH',
