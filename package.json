@@ -315,7 +315,8 @@
     "papaparse": "5.7.1",
     "http-cache-semantics": "4.3.0",
     "es-toolkit": "1.53.1",
-    "domutils": "4.1.0"
+    "domutils": "4.1.0",
+    "parse5": "8.1.1"
   },
   "engines": {
     "node": ">=20.0.0",
