@@ -294,4 +294,25 @@ describe('growth HITL remind eligibility', () => {
     expect(eligibility.remind).toBe(true);
     expect(eligibility.reason).toBe('failed_ship_pr_open');
   });
+
+  it('overlap-refreshes Growth HITL before the live card expires', async () => {
+    const { shouldRemindGrowthHitl } = await import('@/lib/agentic-ops/growth/hitl-remind');
+    const now = 1_000_000;
+    const eligibility = shouldRemindGrowthHitl(
+      {
+        stage: 'HITL_AWAITING',
+        hitl_status: 'AWAITING_ABBA_POST_APPROVAL',
+        hitl_jti_consumed: false,
+        hitl_token_exp: now + 6 * 3600,
+        hitl_last_notified_at: new Date((now - 6 * 3600) * 1000).toISOString(),
+        source: 'cron',
+        patch_commit_sha: 'abc123',
+        updated_at: new Date((now - 6 * 3600) * 1000).toISOString(),
+      },
+      now,
+      3600
+    );
+    expect(eligibility.remind).toBe(true);
+    expect(eligibility.reason).toBe('overlap_refresh');
+  });
 });

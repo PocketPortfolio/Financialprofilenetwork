@@ -13,8 +13,6 @@ import {
 import { remindStaleGrowthHitl } from './hitl-remind';
 import { writeGrowthReadout } from './promote';
 
-const HITL_EXPIRE_MS = 48 * 60 * 60 * 1000;
-
 async function pingIndexNow(url: string): Promise<{ ok: boolean; detail: string }> {
   const key =
     process.env.INDEXNOW_KEY?.trim() ||
@@ -107,20 +105,9 @@ export async function runGrowthReadouts(): Promise<
 }
 
 export async function expireStaleGrowthHitl(): Promise<string[]> {
-  const awaiting = await listGrowthByStage('HITL_AWAITING', 40);
-  const expired: string[] = [];
-  const now = Date.now();
-  for (const state of awaiting) {
-    const created = Date.parse(state.created_at);
-    if (!Number.isFinite(created) || now - created < HITL_EXPIRE_MS) continue;
-    const next = await transitionGrowthStage(state.experiment_id, ['HITL_AWAITING'], {
-      stage: 'EXPIRED',
-      hitl_status: 'EXPIRED',
-      error: 'hitl_expired_48h',
-    });
-    if (next?.stage === 'EXPIRED') expired.push(state.experiment_id);
-  }
-  return expired;
+  // Open growth/* PRs stay on the reminder loop until Hold or PR close.
+  // A 48h expire left the human with a dead card and no successor.
+  return [];
 }
 
 export async function runGrowthMaintenance(): Promise<{

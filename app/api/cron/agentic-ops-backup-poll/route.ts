@@ -9,8 +9,8 @@ import {
   advanceEngPatchWithPreprodEvidence,
   ingestAndStartPipeline,
 } from '@/lib/agentic-ops/pipeline';
-import { remindStaleHitlIncidents } from '@/lib/agentic-ops/hitl-remind';
-import { remindStaleGrowthHitl } from '@/lib/agentic-ops/growth/hitl-remind';
+import { remindStaleHitlIncidents, watchOpenSecurityPrs } from '@/lib/agentic-ops/hitl-remind';
+import { remindStaleGrowthHitl, watchOpenGrowthPrs } from '@/lib/agentic-ops/growth/hitl-remind';
 import { getIncident, listIncidentsByStage, transitionStage } from '@/lib/agentic-ops/state-ledger';
 
 export const runtime = 'nodejs';
@@ -65,7 +65,7 @@ export async function GET(request: Request) {
   }
 
   // HARD LIMIT: one package per cron tick (npm alone can burn most of 300s).
-  const stuckAll = await listIncidentsByStage('ENG_PATCH', 50);
+  const stuckAll = await listIncidentsByStage('ENG_PATCH', 120);
   const byPkg = new Map<string, (typeof stuckAll)[number]>();
   for (const incident of stuckAll) {
     if (incident.source_event === 'synthetic_dry_run') continue;
@@ -149,6 +149,8 @@ export async function GET(request: Request) {
   // Dead-end fix: expired unused links, or Approve-without-ship, while sec/* PR stays open.
   const hitlReminders = await remindStaleHitlIncidents();
   const growthHitlReminders = await remindStaleGrowthHitl();
+  const securityPrWatch = await watchOpenSecurityPrs();
+  const growthPrWatch = await watchOpenGrowthPrs();
 
   return NextResponse.json({
     ok: true,
@@ -158,6 +160,8 @@ export async function GET(request: Request) {
     superseded,
     hitl_reminders: hitlReminders,
     growth_hitl_reminders: growthHitlReminders,
+    security_pr_watch: securityPrWatch,
+    growth_pr_watch: growthPrWatch,
     tick_limit: 1,
     vercel_preview_path: hasVercelToken,
   });

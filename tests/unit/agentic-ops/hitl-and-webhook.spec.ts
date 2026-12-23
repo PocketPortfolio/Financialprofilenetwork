@@ -115,20 +115,28 @@ describe('HITL remind eligibility', () => {
     );
   });
 
-  it('skips when token still valid', () => {
+  it('overlap-refreshes while the current card is still live', () => {
     const now = 1_000_000;
-    expect(
-      shouldRemindHitl({ ...base, hitl_token_exp: now + 3600 }, now, 3600).reason
-    ).toBe('token_still_valid');
+    const eligibility = shouldRemindHitl(
+      {
+        ...base,
+        hitl_token_exp: now + 6 * 3600,
+        hitl_last_notified_at: new Date((now - 6 * 3600) * 1000).toISOString(),
+      },
+      now,
+      3600
+    );
+    expect(eligibility.remind).toBe(true);
+    expect(eligibility.reason).toBe('overlap_refresh');
   });
 
-  it('skips inside remind interval', () => {
+  it('skips inside remind interval so reminder sends do not overlap', () => {
     const now = 1_000_000;
     expect(
       shouldRemindHitl(
         {
           ...base,
-          hitl_token_exp: now - 10,
+          hitl_token_exp: now + 3600,
           hitl_last_notified_at: new Date((now - 60) * 1000).toISOString(),
         },
         now,

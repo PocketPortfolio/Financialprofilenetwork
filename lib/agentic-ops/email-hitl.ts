@@ -49,7 +49,7 @@ export async function sendHitlEmail(opts: {
   const remindNote = opts.failedShip
     ? 'Prior Approve did not ship. Fresh links below — PR still open until you Approve a successful ship or close/Hold.'
     : opts.reminder
-      ? 'Prior Approve link expired. Fresh links below — PR still open awaiting decision.'
+      ? 'Reminder: PR still open. Fresh overlapping links below — prior card stays valid until its own 12h expiry.'
       : null;
 
   // Plain text: never put raw URLs on adjacent lines Gmail may glue into one broken link.

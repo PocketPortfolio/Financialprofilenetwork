@@ -24,6 +24,21 @@ function expRef(experimentId: string) {
   return getDb().collection(GROWTH_EXPERIMENTS_COLLECTION).doc(experimentId);
 }
 
+export async function getGrowthByBranch(
+  branch: string
+): Promise<GrowthExperimentState | null> {
+  if (!branch) return null;
+  const snap = await getDb()
+    .collection(GROWTH_EXPERIMENTS_COLLECTION)
+    .where('branch', '==', branch)
+    .limit(5)
+    .get();
+  const live = snap.docs
+    .map((d) => d.data() as GrowthExperimentState)
+    .filter((s) => s.source !== 'synthetic_dry_run');
+  return live[0] ?? (snap.docs[0]?.data() as GrowthExperimentState | undefined) ?? null;
+}
+
 export async function getGrowthExperiment(
   experimentId: string
 ): Promise<GrowthExperimentState | null> {

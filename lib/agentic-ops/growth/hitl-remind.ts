@@ -1,6 +1,6 @@
 import { freezeBlocksSeverity, isChangeFreezeActive } from '../business-ops-calendar';
 import { createHitlTokenPair, createHitlTokenPairForJti } from '../hitl-token';
-import { findOpenSecurityPr } from '../github-api';
+import { closeHarnessPr, findOpenSecurityPr, listOpenHarnessPrs } from '../github-api';
 import { sendGrowthHitlEmail } from './email-growth-hitl';
 import { appendGrowthTrace, listGrowthByStage, transitionGrowthStage } from './ledger';
 import type { GrowthExperimentState } from './types';
@@ -73,17 +73,16 @@ export function shouldRemindGrowthHitl(
     return { remind: false, reason: 'jti_consumed' };
   }
 
-  const exp = state.hitl_token_exp;
-  const tokenDead = exp == null || !Number.isFinite(exp) || exp < nowSec;
-  if (!tokenDead) {
-    return { remind: false, reason: 'token_still_valid' };
-  }
-
   if (last > 0 && nowSec - last < minIntervalSec) {
     return { remind: false, reason: 'remind_interval' };
   }
 
-  return { remind: true, reason: exp == null ? 'missing_token_exp' : 'token_expired' };
+  const exp = state.hitl_token_exp;
+  const tokenDead = exp == null || !Number.isFinite(exp) || exp < nowSec;
+  if (tokenDead) {
+    return { remind: true, reason: exp == null ? 'missing_token_exp' : 'token_expired' };
+  }
+  return { remind: true, reason: 'overlap_refresh' };
 }
 
 export async function reissueGrowthHitlAndNotify(
@@ -177,9 +176,13 @@ export async function remindStaleGrowthHitl(opts?: { limit?: number }): Promise<
   reminded: Array<{ experiment_id: string; detail: string }>;
   skipped: Array<{ experiment_id: string; reason: string }>;
 }> {
-  const limit = opts?.limit ?? 40;
-  const awaiting = await listGrowthByStage('HITL_AWAITING', limit);
-  const failed = await listGrowthByStage('FAILED', limit);
+  const limit = opts?.limit ?? 120;
+  const awaiting = (await listGrowthByStage('HITL_AWAITING', limit)).filter(
+    (s) => s.source !== 'synthetic_dry_run'
+  );
+  const failed = (await listGrowthByStage('FAILED', limit)).filter(
+    (s) => s.source !== 'synthetic_dry_run'
+  );
   const candidates = [...awaiting, ...failed];
   const reminded: Array<{ experiment_id: string; detail: string }> = [];
   const skipped: Array<{ experiment_id: string; reason: string }> = [];
@@ -216,4 +219,43 @@ export async function remindStaleGrowthHitl(opts?: { limit?: number }): Promise<
   }
 
   return { checked: candidates.length, reminded, skipped };
+}
+
+export async function watchOpenGrowthPrs(): Promise<{
+  checked: number;
+  closed: Array<{ pr: number; branch: string; reason: string }>;
+  unattended: Array<{ pr: number; branch: string; reason: string }>;
+}> {
+  const { getGrowthByBranch } = await import('./ledger');
+  const prs = await listOpenHarnessPrs('growth/');
+  const closed: Array<{ pr: number; branch: string; reason: string }> = [];
+  const unattended: Array<{ pr: number; branch: string; reason: string }> = [];
+
+  for (const pr of prs) {
+    const exp = await getGrowthByBranch(pr.branch);
+    if (!exp) {
+      unattended.push({ pr: pr.prNumber, branch: pr.branch, reason: 'no_ledger_experiment' });
+      continue;
+    }
+    if (exp.stage === 'PROMOTED' || exp.stage === 'REJECTED' || exp.stage === 'FAILED' || exp.stage === 'EXPIRED') {
+      const closedPr = await closeHarnessPr(
+        pr.prNumber,
+        `Growth harness integrity: experiment ${exp.experiment_id} is ${exp.stage}. Closing leftover ${pr.branch}.`
+      );
+      if (closedPr.ok) {
+        closed.push({
+          pr: pr.prNumber,
+          branch: pr.branch,
+          reason: `closed_after_${String(exp.stage).toLowerCase()}`,
+        });
+      } else {
+        unattended.push({ pr: pr.prNumber, branch: pr.branch, reason: closedPr.detail });
+      }
+      continue;
+    }
+    if (exp.stage === 'HITL_AWAITING') continue;
+    unattended.push({ pr: pr.prNumber, branch: pr.branch, reason: `stage:${exp.stage}` });
+  }
+
+  return { checked: prs.length, closed, unattended };
 }

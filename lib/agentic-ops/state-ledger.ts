@@ -181,6 +181,21 @@ export async function listIncidentsByStage(
   return snap.docs.map((d) => d.data() as SecurityRemediationState);
 }
 
+export async function getIncidentByPatchBranch(
+  patchBranch: string
+): Promise<SecurityRemediationState | null> {
+  if (!patchBranch) return null;
+  const snap = await getDb()
+    .collection(SECURITY_REMEDIATION_COLLECTION)
+    .where('patch_branch', '==', patchBranch)
+    .limit(5)
+    .get();
+  const live = snap.docs
+    .map((d) => d.data() as SecurityRemediationState)
+    .filter((s) => s.source_event !== 'synthetic_dry_run');
+  return live[0] ?? (snap.docs[0]?.data() as SecurityRemediationState | undefined) ?? null;
+}
+
 export async function appendTrace(
   traceId: string,
   event: Record<string, unknown>

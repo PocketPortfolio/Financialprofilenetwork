@@ -1,9 +1,11 @@
 import { freezeBlocksSeverity, isChangeFreezeActive } from './business-ops-calendar';
 import { sendHitlEmail } from './email-hitl';
-import { findOpenSecurityPr } from './github-api';
+import { closeHarnessPr, findOpenSecurityPr, listOpenHarnessPrs } from './github-api';
 import { createHitlTokenPairForJti, createHitlTokenPair } from './hitl-token';
 import {
   appendTrace,
+  getIncident,
+  getIncidentByPatchBranch,
   listIncidentsByStage,
   transitionStage,
 } from './state-ledger';
@@ -88,17 +90,18 @@ export function shouldRemindHitl(
     return { remind: false, reason: 'jti_consumed' };
   }
 
-  const exp = state.hitl_token_exp;
-  const tokenDead = exp == null || !Number.isFinite(exp) || exp < nowSec;
-  if (!tokenDead) {
-    return { remind: false, reason: 'token_still_valid' };
-  }
-
+  // Overlap rule: re-issue every interval while the PR is open, even if the
+  // current 12h card is still live. That keeps a successor in inbox before expiry.
   if (last > 0 && nowSec - last < minIntervalSec) {
     return { remind: false, reason: 'remind_interval' };
   }
 
-  return { remind: true, reason: exp == null ? 'missing_token_exp' : 'token_expired' };
+  const exp = state.hitl_token_exp;
+  const tokenDead = exp == null || !Number.isFinite(exp) || exp < nowSec;
+  if (tokenDead) {
+    return { remind: true, reason: exp == null ? 'missing_token_exp' : 'token_expired' };
+  }
+  return { remind: true, reason: 'overlap_refresh' };
 }
 
 export async function reissueHitlAndNotify(
@@ -222,9 +225,13 @@ export async function remindStaleHitlIncidents(opts?: {
   reminded: Array<{ incident_id: string; detail: string; pr?: string }>;
   skipped: Array<{ incident_id: string; reason: string }>;
 }> {
-  const limit = opts?.limit ?? 40;
-  const awaiting = await listIncidentsByStage('HITL_AWAITING', limit);
-  const failed = await listIncidentsByStage('FAILED', limit);
+  const limit = opts?.limit ?? 120;
+  const awaiting = (await listIncidentsByStage('HITL_AWAITING', limit)).filter(
+    (s) => s.source_event !== 'synthetic_dry_run'
+  );
+  const failed = (await listIncidentsByStage('FAILED', limit)).filter(
+    (s) => s.source_event !== 'synthetic_dry_run'
+  );
   const candidates = [...awaiting, ...failed];
   const reminded: Array<{ incident_id: string; detail: string; pr?: string }> = [];
   const skipped: Array<{ incident_id: string; reason: string }> = [];
@@ -290,4 +297,58 @@ export async function remindStaleHitlIncidents(opts?: {
   }
 
   return { checked: candidates.length, reminded, skipped };
+}
+
+/**
+ * Open sec/* PRs must not sit unattended.
+ * PROMOTED/HELD leftovers close. HITL_AWAITING stays on the reminder loop.
+ */
+export async function watchOpenSecurityPrs(): Promise<{
+  checked: number;
+  closed: Array<{ pr: number; branch: string; reason: string }>;
+  unattended: Array<{ pr: number; branch: string; reason: string }>;
+}> {
+  const prs = await listOpenHarnessPrs('sec/');
+  const closed: Array<{ pr: number; branch: string; reason: string }> = [];
+  const unattended: Array<{ pr: number; branch: string; reason: string }> = [];
+
+  for (const pr of prs) {
+    const incident =
+      (await getIncidentByPatchBranch(pr.branch)) ||
+      (await getIncident(`GHSA-${pr.branch.replace(/^sec\/ghsa-/i, '')}`));
+    if (!incident) {
+      unattended.push({ pr: pr.prNumber, branch: pr.branch, reason: 'no_ledger_incident' });
+      continue;
+    }
+    if (incident.stage === 'PROMOTED' || incident.stage === 'HELD') {
+      const closedPr = await closeHarnessPr(
+        pr.prNumber,
+        `Agentic Ops integrity: incident ${incident.incident_id} is ${incident.stage}. Closing leftover ${pr.branch}.`
+      );
+      if (closedPr.ok) {
+        closed.push({
+          pr: pr.prNumber,
+          branch: pr.branch,
+          reason: `closed_after_${incident.stage.toLowerCase()}`,
+        });
+      } else {
+        unattended.push({
+          pr: pr.prNumber,
+          branch: pr.branch,
+          reason: closedPr.detail,
+        });
+      }
+      continue;
+    }
+    if (incident.stage === 'HITL_AWAITING' || incident.stage === 'FAILED' || incident.stage === 'ENG_PATCH') {
+      continue;
+    }
+    unattended.push({
+      pr: pr.prNumber,
+      branch: pr.branch,
+      reason: `stage:${incident.stage}`,
+    });
+  }
+
+  return { checked: prs.length, closed, unattended };
 }

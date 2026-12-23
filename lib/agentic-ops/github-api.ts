@@ -893,6 +893,53 @@ export async function getBranchChangedPaths(branch: string): Promise<string[]> {
   return (json.files || []).map((f) => String(f.filename || '')).filter(Boolean);
 }
 
+export async function listOpenHarnessPrs(
+  prefix: 'sec/' | 'growth/'
+): Promise<Array<{ prNumber: number; prUrl: string; branch: string }>> {
+  const cfg = githubConfig();
+  if (!cfg) return [];
+  const list = await gh(
+    `/repos/${cfg.owner}/${cfg.repo}/pulls?state=open&base=main&per_page=100`,
+    { token: cfg.token }
+  );
+  if (!list.ok) return [];
+  const rows = (await list.json()) as Array<{
+    number?: number;
+    html_url?: string;
+    head?: { ref?: string };
+  }>;
+  return rows
+    .filter((r) => r.number && r.html_url && String(r.head?.ref || '').startsWith(prefix))
+    .map((r) => ({
+      prNumber: r.number as number,
+      prUrl: r.html_url as string,
+      branch: String(r.head?.ref),
+    }));
+}
+
+export async function closeHarnessPr(
+  prNumber: number,
+  comment: string
+): Promise<{ ok: boolean; detail: string }> {
+  const cfg = githubConfig();
+  if (!cfg) return { ok: false, detail: 'missing_token' };
+  await gh(`/repos/${cfg.owner}/${cfg.repo}/issues/${prNumber}/comments`, {
+    token: cfg.token,
+    method: 'POST',
+    body: JSON.stringify({ body: comment }),
+  });
+  const res = await gh(`/repos/${cfg.owner}/${cfg.repo}/pulls/${prNumber}`, {
+    token: cfg.token,
+    method: 'PATCH',
+    body: JSON.stringify({ state: 'closed' }),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    return { ok: false, detail: `close_${res.status}:${body.slice(0, 120)}` };
+  }
+  return { ok: true, detail: 'closed' };
+}
+
 /** Open draft/ready PR for a sec/* branch, if any. */
 export async function findOpenSecurityPr(
   patchBranch: string
