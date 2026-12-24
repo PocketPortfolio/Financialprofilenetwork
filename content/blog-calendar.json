@@ -1984,7 +1984,7 @@
     "date": "2026-12-24",
     "title": "The Cost of Convenience: Hidden Fees in Cloud Portfolios",
     "slug": "the-cost-of-convenience-hidden-fees-in-cloud-portfolios",
-    "status": "pending",
+    "status": "published",
     "pillar": "philosophy",
     "keywords": [
       "data sovereignty",
@@ -1994,7 +1994,8 @@
       "convenience:"
     ],
     "category": "deep-dive",
-    "scheduledTime": "09:00"
+    "scheduledTime": "09:00",
+    "publishedAt": "2026-12-24T09:00:41.681Z"
   },
   {
     "id": "week-52-post-1",
