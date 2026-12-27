@@ -12,3 +12,5 @@ export * from './patch';
 export * from './pipeline';
 export * from './promote';
 export * from './email-growth-hitl';
+export * from './heartbeat';
+export * from './ops-alert';

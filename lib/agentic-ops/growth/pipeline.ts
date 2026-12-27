@@ -56,7 +56,7 @@ export async function runGrowthEvalTick(opts?: {
     if (!integrity.ok) {
       return {
         ok: false,
-        detail: `integrity_fail:${integrity.failed.join(',')}`,
+        detail: `integrity_fail:${integrity.failed.join(',') || 'integrity_threw'}`,
         experiment: null,
       };
     }
@@ -249,6 +249,18 @@ export async function runGrowthEvalTick(opts?: {
         gate_evidence: dryRun ? 'dry_run' : 'vercel_preview',
       },
     })) || state;
+
+  if (dryRun) {
+    await appendGrowthTrace(state.trace_id, {
+      event: 'growth_hitl_dry_run_held',
+      detail: 'synthetic_dry_run_does_not_page_ceo',
+    });
+    return {
+      ok: true,
+      detail: 'hitl_awaiting_dry_run',
+      experiment: await getGrowthExperiment(state.experiment_id),
+    };
+  }
 
   const origin = appOrigin();
   const approveUrl = `${origin}/api/agentic-ops/growth-hitl?token=${encodeURIComponent(tokens.approveToken)}`;

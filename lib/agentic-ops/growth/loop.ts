@@ -132,6 +132,32 @@ export async function expireStaleGrowthHitl(): Promise<string[]> {
   return [];
 }
 
+/** Synthetic dry-runs must not sit on ceo@ as live HITL. */
+export async function closeStaleSyntheticDryRuns(): Promise<string[]> {
+  const closed: string[] = [];
+  const all = await listGrowthExperiments(160);
+  const cutoff = Date.now() - 48 * 3600_000;
+  for (const state of all) {
+    if (state.source !== 'synthetic_dry_run') continue;
+    if (state.stage !== 'HITL_AWAITING') continue;
+    const created = Date.parse(state.created_at || '');
+    if (!Number.isFinite(created) || created > cutoff) continue;
+    const next = await transitionGrowthStage(state.experiment_id, ['HITL_AWAITING'], {
+      stage: 'FAILED',
+      hitl_status: 'EXPIRED',
+      error: 'synthetic_dry_run_closed',
+    });
+    if (next?.stage === 'FAILED') {
+      closed.push(state.experiment_id);
+      await appendGrowthTrace(state.trace_id, {
+        event: 'growth_synthetic_dry_run_closed',
+        from: 'HITL_AWAITING',
+      });
+    }
+  }
+  return closed;
+}
+
 export async function runGrowthMaintenance(): Promise<{
   repaired: string[];
   readouts: Array<{ experiment_id: string; which: '72h' | '7d'; ok: boolean }>;
@@ -139,7 +165,8 @@ export async function runGrowthMaintenance(): Promise<{
   reminders: Awaited<ReturnType<typeof remindStaleGrowthHitl>>;
 }> {
   const repaired = await repairInvalidPromotes();
-  const expired = await expireStaleGrowthHitl();
+  const syntheticClosed = await closeStaleSyntheticDryRuns();
+  const expired = [...(await expireStaleGrowthHitl()), ...syntheticClosed];
   const reminders = await remindStaleGrowthHitl();
   const readouts = await runGrowthReadouts();
   return { repaired, readouts, expired, reminders };

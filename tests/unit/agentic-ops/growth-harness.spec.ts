@@ -173,6 +173,36 @@ describe('growth HITL + cron contracts', () => {
     expect(src).toContain('runGrowthMaintenance');
     expect(src).toContain('runGrowthIntegrity');
     expect(src).toContain('integrity_fail');
+    expect(src).toContain('writeGrowthTickHeartbeat');
+    expect(src).toContain('sendGrowthOpsAlert');
+  });
+
+  it('dry-run pipeline does not page ceo@', () => {
+    const src = readFileSync(
+      join(process.cwd(), 'lib/agentic-ops/growth/pipeline.ts'),
+      'utf8'
+    );
+    expect(src).toContain('growth_hitl_dry_run_held');
+    expect(src).toContain('synthetic_dry_run_does_not_page_ceo');
+  });
+
+  it('runtime integrity does not read serverless-missing source files', () => {
+    const src = readFileSync(
+      join(process.cwd(), 'lib/agentic-ops/growth/integrity.ts'),
+      'utf8'
+    );
+    expect(src).not.toContain('readFileSync');
+    expect(src).not.toContain("read('app/api/cron/growth-engineer-eval/route.ts')");
+    expect(src).toContain('probeLive');
+  });
+
+  it('backup-poll watches Growth tick heartbeat and pages stalls to ops', () => {
+    const src = readFileSync(
+      join(process.cwd(), 'app/api/cron/agentic-ops-backup-poll/route.ts'),
+      'utf8'
+    );
+    expect(src).toContain('watchGrowthTickOrPage');
+    expect(src).toContain('growth_tick_watch');
   });
 
   it('preview smoke resolves GitHub deployment URLs instead of truncated git aliases', () => {
@@ -349,5 +379,35 @@ describe('growth HITL remind eligibility', () => {
     );
     expect(eligibility.remind).toBe(true);
     expect(eligibility.reason).toBe('overlap_refresh');
+  });
+
+  it('pages Growth stall only after 7h silence and honours 6h re-page gap', async () => {
+    const { shouldPageGrowthStall } = await import('@/lib/agentic-ops/growth/heartbeat');
+    const now = Date.parse('2026-12-27T18:00:00.000Z');
+    expect(
+      shouldPageGrowthStall({
+        lastTickAt: '2026-12-27T12:30:00.000Z',
+        nowMs: now,
+      }).page
+    ).toBe(false);
+    expect(
+      shouldPageGrowthStall({
+        lastTickAt: '2026-12-27T10:00:00.000Z',
+        nowMs: now,
+      })
+    ).toEqual({ page: true, reason: 'tick_stale' });
+    expect(
+      shouldPageGrowthStall({
+        lastTickAt: '2026-12-27T10:00:00.000Z',
+        lastAlertAt: '2026-12-27T16:00:00.000Z',
+        nowMs: now,
+      }).reason
+    ).toBe('alert_interval');
+    expect(
+      shouldPageGrowthStall({
+        lastTickAt: null,
+        nowMs: now,
+      }).reason
+    ).toBe('tick_missing');
   });
 });

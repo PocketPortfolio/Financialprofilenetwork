@@ -26,7 +26,7 @@ describe('Open Learn hub (enterprise gateway)', () => {
   });
 
   it('uses institutional hub copy — not Pocket glossary framing', () => {
-    expect(OPEN_LEARN_HUB_COPY.title).toContain('Institutional Architecture');
+    expect(OPEN_LEARN_HUB_COPY.title).toBe('Architecture Briefs for CTOs and CISOs');
     expect(OPEN_LEARN_HUB_COPY.title.toLowerCase()).not.toContain('glossary');
     expect(OPEN_LEARN_HUB_COPY.ctaPrimaryHref).toBe('/tier1designpartner');
   });

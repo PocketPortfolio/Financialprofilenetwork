@@ -11,6 +11,7 @@ import {
 } from '@/lib/agentic-ops/pipeline';
 import { remindStaleHitlIncidents, watchOpenSecurityPrs } from '@/lib/agentic-ops/hitl-remind';
 import { remindStaleGrowthHitl, watchOpenGrowthPrs } from '@/lib/agentic-ops/growth/hitl-remind';
+import { watchGrowthTickOrPage } from '@/lib/agentic-ops/growth/heartbeat';
 import { getIncident, listIncidentsByStage, transitionStage } from '@/lib/agentic-ops/state-ledger';
 
 export const runtime = 'nodejs';
@@ -157,6 +158,7 @@ export async function GET(request: Request) {
   const growthHitlReminders = await remindStaleGrowthHitl();
   const securityPrWatch = await watchOpenSecurityPrs();
   const growthPrWatch = await watchOpenGrowthPrs();
+  const growthTickWatch = await watchGrowthTickOrPage();
 
   return NextResponse.json({
     ok: true,
@@ -168,6 +170,7 @@ export async function GET(request: Request) {
     growth_hitl_reminders: growthHitlReminders,
     security_pr_watch: securityPrWatch,
     growth_pr_watch: growthPrWatch,
+    growth_tick_watch: growthTickWatch,
     tick_limit: 1,
     vercel_preview_path: hasVercelToken,
   });
