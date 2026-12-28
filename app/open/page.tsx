@@ -1,3 +1,4 @@
+/* growth-harness:GRO-2026-12-28-926d5b55 */
 import type { Metadata } from 'next';
 import OpenLandingClient from './_components/OpenLandingClient';
 import {
@@ -25,7 +26,7 @@ import { openPageSocial } from './shared-metadata';
  */
 
 // SERP ≤70 title / ≤160 desc. Longer doctrine stays in page body/H1.
-const OPEN_HOME_TITLE = 'AI on Wealth Data Without a Ledger Warehouse | Open Portfolio';
+const OPEN_HOME_TITLE = 'Private AI on Client Portfolios Without a Warehouse | Open Portfolio';
 const OPEN_HOME_DESCRIPTION =
   'Keep IdP and client storage. Edge ingestion builds a small approved summary for the model — book a 30-minute architecture review.';
 
