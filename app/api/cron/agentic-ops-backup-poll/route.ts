@@ -1,4 +1,6 @@
+import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
+import { acquireGrowthTickLease, releaseGrowthTickLease } from '@/lib/agentic-ops/growth/ledger';
 import { verifyVercelCron } from '@/lib/cron/verify-vercel-cron';
 import { pollOpenDependabotAlerts, redriveEngPatch } from '@/lib/agentic-ops/github-api';
 import {
@@ -12,6 +14,7 @@ import {
 import { remindStaleHitlIncidents, watchOpenSecurityPrs } from '@/lib/agentic-ops/hitl-remind';
 import { remindStaleGrowthHitl, watchOpenGrowthPrs } from '@/lib/agentic-ops/growth/hitl-remind';
 import { watchGrowthTickOrPage } from '@/lib/agentic-ops/growth/heartbeat';
+import { alertGrowthFailure, reconcileGrowthProduction } from '@/lib/agentic-ops/growth/production';
 import { getIncident, listIncidentsByStage, transitionStage } from '@/lib/agentic-ops/state-ledger';
 
 export const runtime = 'nodejs';
@@ -155,13 +158,97 @@ export async function GET(request: Request) {
 
   // Dead-end fix: expired unused links, or Approve-without-ship, while sec/* PR stays open.
   const hitlReminders = await remindStaleHitlIncidents();
-  const growthHitlReminders = await remindStaleGrowthHitl();
-  const securityPrWatch = await watchOpenSecurityPrs();
-  const growthPrWatch = await watchOpenGrowthPrs();
+  let growthProduction: Awaited<ReturnType<typeof reconcileGrowthProduction>> = [];
+  const growthFailures: string[] = [];
+  let growthHitlReminders: Awaited<ReturnType<typeof remindStaleGrowthHitl>> = {
+    checked: 0,
+    reminded: [],
+    skipped: [],
+    failures: [],
+  };
+  let growthPrWatch: Awaited<ReturnType<typeof watchOpenGrowthPrs>> = {
+    checked: 0,
+    closed: [],
+    unattended: [],
+  };
+  let securityPrWatch: Awaited<ReturnType<typeof watchOpenSecurityPrs>>;
+  const growthLease = randomUUID();
+  let growthLeaseHeld = false;
+
+  try {
+    growthLeaseHeld = await acquireGrowthTickLease(growthLease);
+  } catch (e) {
+    const detail = e instanceof Error ? e.message : String(e);
+    growthFailures.push(`growth_lease:${detail}`);
+    await alertGrowthFailure('maintenance', detail);
+  }
+
+  try {
+    if (growthLeaseHeld) {
+      try {
+        growthProduction = await reconcileGrowthProduction();
+        for (const item of growthProduction) {
+          if (!item.ok && !item.pending) {
+            growthFailures.push(`${item.experiment_id}:${item.detail}`);
+          }
+        }
+      } catch (e) {
+        const detail = e instanceof Error ? e.message : String(e);
+        growthFailures.push(`production:${detail}`);
+        await alertGrowthFailure('production', detail);
+      }
+
+      if (!growthFailures.length) {
+        try {
+          growthHitlReminders = await remindStaleGrowthHitl();
+          for (const failure of growthHitlReminders.failures) {
+            growthFailures.push(`${failure.experiment_id}:${failure.detail}`);
+          }
+          if (growthHitlReminders.failures.length) {
+            await alertGrowthFailure(
+              'approval_email',
+              growthHitlReminders.failures.map((f) => `${f.experiment_id}:${f.detail}`).join('|'),
+            );
+          }
+        } catch (e) {
+          const detail = e instanceof Error ? e.message : String(e);
+          growthFailures.push(`reminders:${detail}`);
+          await alertGrowthFailure('approval_email', detail);
+        }
+      }
+
+      try {
+        growthPrWatch = await watchOpenGrowthPrs();
+        if (growthPrWatch.unattended.length) {
+          const detail = growthPrWatch.unattended.map((p) => `PR#${p.pr}:${p.reason}`).join('|');
+          growthFailures.push(`growth_prs:${detail}`);
+          await alertGrowthFailure('pull_request_watch', detail);
+        }
+      } catch (e) {
+        const detail = e instanceof Error ? e.message : String(e);
+        growthFailures.push(`growth_prs:${detail}`);
+        await alertGrowthFailure('pull_request_watch', detail);
+      }
+    }
+  } finally {
+    if (growthLeaseHeld) {
+      try {
+        await releaseGrowthTickLease(growthLease);
+      } catch (e) {
+        const detail = e instanceof Error ? e.message : String(e);
+        growthFailures.push(`growth_lease_release:${detail}`);
+        await alertGrowthFailure('maintenance', detail);
+      }
+    }
+  }
+
+  securityPrWatch = await watchOpenSecurityPrs();
   const growthTickWatch = await watchGrowthTickOrPage();
 
   return NextResponse.json({
-    ok: true,
+    ok: growthFailures.length === 0,
+    growth_production: growthProduction,
+    growth_failures: growthFailures,
     polled: alerts.length,
     results,
     redrives,

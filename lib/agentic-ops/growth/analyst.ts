@@ -5,6 +5,7 @@ import {
   rankByMemoryWeight,
 } from './memory';
 import type { GrowthParameterClass } from './types';
+import { resolveGrowthContract } from './contract';
 
 export interface GrowthHypothesis {
   signal: FiredSignal;
@@ -144,22 +145,10 @@ function defaultTemplate(signal: FiredSignal): {
 } {
   const keyed = TEMPLATES[templateKey(signal)];
   if (keyed) return keyed;
-  if (signal.target_path.startsWith('/learn')) {
-    return TEMPLATES['open:/learn:S1'];
+  if (signal.surface === 'open' && ['S2', 'S3', 'S4'].includes(signal.signal_id)) {
+    return { parameter_class: 'buyer_noun_h2', hypothesis: '' };
   }
-  if (signal.target_path.startsWith('/import')) {
-    return TEMPLATES['pocket:/import:S6'];
-  }
-  if (signal.target_path.includes('cheapest-portfolio-tracker')) {
-    return TEMPLATES['pocket:/cheapest-portfolio-tracker-no-subscription:S1b'];
-  }
-  if (signal.target_path === '/sponsor') {
-    return TEMPLATES['pocket:/sponsor:S7'];
-  }
-  if (signal.surface === 'open') {
-    return TEMPLATES['open:/architecture:S2'];
-  }
-  return TEMPLATES['pocket:/compare/uk-portfolio-trackers-without-open-banking:S6'];
+  return { parameter_class: 'meta_jsonld_hygiene', hypothesis: '' };
 }
 
 export async function proposeHypotheses(
@@ -169,14 +158,21 @@ export async function proposeHypotheses(
   const weightMap = new Map<string, number>();
 
   for (const signal of signals) {
-    const tpl = TEMPLATES[templateKey(signal)] || defaultTemplate(signal);
-    const mem = await getParameterMemory(tpl.parameter_class);
-    weightMap.set(tpl.parameter_class, mem?.weight ?? 0);
-    if (isHypothesisSuppressed(mem, tpl.hypothesis)) continue;
+    const tpl = defaultTemplate(signal);
+    const contract = resolveGrowthContract(signal.surface, signal.target_path, tpl.parameter_class);
+    if (!contract) continue;
+    const mem = await getParameterMemory(contract.parameter_class);
+    weightMap.set(contract.parameter_class, mem?.weight ?? 0);
+    if (
+      isHypothesisSuppressed(mem, contract.hypothesis) ||
+      (TEMPLATES[templateKey(signal)] && isHypothesisSuppressed(mem, tpl.hypothesis))
+    ) {
+      continue;
+    }
     candidates.push({
       signal,
-      parameter_class: tpl.parameter_class,
-      hypothesis: tpl.hypothesis,
+      parameter_class: contract.parameter_class,
+      hypothesis: contract.hypothesis,
       commercial_ev: signal.commercial_ev,
     });
   }

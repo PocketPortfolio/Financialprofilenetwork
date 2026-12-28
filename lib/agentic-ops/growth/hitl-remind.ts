@@ -2,8 +2,17 @@ import { freezeBlocksSeverity, isChangeFreezeActive } from '../business-ops-cale
 import { createHitlTokenPair, createHitlTokenPairForJti } from '../hitl-token';
 import { closeHarnessPr, findOpenSecurityPr, listOpenHarnessPrs } from '../github-api';
 import { sendGrowthHitlEmail } from './email-growth-hitl';
-import { appendGrowthTrace, listGrowthByStage, transitionGrowthStage } from './ledger';
+import {
+  appendGrowthTrace,
+  listAllGrowthExperiments,
+  listGrowthByStage,
+  requireGrowthTransition,
+} from './ledger';
 import type { GrowthExperimentState } from './types';
+import { verifyCommittedGrowthPatch } from './patch';
+import { verifyPreapprovalGates } from './step-gates';
+import { findGrowthConflict } from './reservation';
+import { buildBriefLines } from './gates';
 
 export const GROWTH_HITL_TOKEN_TTL_SEC = 60 * 60 * 12;
 
@@ -89,6 +98,20 @@ export async function reissueGrowthHitlAndNotify(
   state: GrowthExperimentState,
   opts?: { reminder?: boolean }
 ): Promise<{ ok: boolean; detail: string }> {
+  if (state.stage !== 'HITL_AWAITING') {
+    return { ok: false, detail: `reminder_blocked:stage:${state.stage}` };
+  }
+  const gates = verifyPreapprovalGates(state);
+  if (!gates.ok) return { ok: false, detail: `reminder_blocked:${gates.detail}` };
+  const conflict = findGrowthConflict(state, await listAllGrowthExperiments());
+  if (conflict) {
+    return { ok: false, detail: `reminder_blocked:target_reserved:${conflict.experiment_id}` };
+  }
+  const committed = await verifyCommittedGrowthPatch(state, { requireCurrentMain: true });
+  if (!committed.ok) {
+    return { ok: false, detail: `reminder_blocked:${committed.detail}` };
+  }
+
   const mintFresh = Boolean(state.hitl_jti_consumed) || !state.hitl_jti;
   const tokens = mintFresh
     ? createHitlTokenPair({
@@ -111,8 +134,9 @@ export async function reissueGrowthHitlAndNotify(
   const notifiedAt = new Date().toISOString();
   const remindCount = (state.hitl_remind_count || 0) + (opts?.reminder ? 1 : 0);
 
-  const next = await transitionGrowthStage(state.experiment_id, ['HITL_AWAITING', 'FAILED'], {
+  const next = await requireGrowthTransition(state.experiment_id, ['HITL_AWAITING'], {
     stage: 'HITL_AWAITING',
+    brief_lines: buildBriefLines(state),
     hitl_status: 'AWAITING_ABBA_POST_APPROVAL',
     hitl_jti: tokens.jti,
     hitl_jti_consumed: false,
@@ -149,6 +173,10 @@ export async function reissueGrowthHitlAndNotify(
 export async function recoverGrowthHitlAfterFailedShip(
   state: GrowthExperimentState
 ): Promise<{ ok: boolean; detail: string }> {
+  // A failed ship is terminal. A new experiment must pass every gate again.
+  if (state.stage === 'FAILED') {
+    return { ok: false, detail: 'failed_ship_requires_new_experiment' };
+  }
   if (state.source === 'synthetic_dry_run') {
     return { ok: false, detail: 'synthetic_dry_run' };
   }
@@ -175,6 +203,7 @@ export async function remindStaleGrowthHitl(opts?: { limit?: number }): Promise<
   checked: number;
   reminded: Array<{ experiment_id: string; detail: string }>;
   skipped: Array<{ experiment_id: string; reason: string }>;
+  failures: Array<{ experiment_id: string; detail: string }>;
 }> {
   const limit = opts?.limit ?? 120;
   const awaiting = (await listGrowthByStage('HITL_AWAITING', limit)).filter(
@@ -186,8 +215,13 @@ export async function remindStaleGrowthHitl(opts?: { limit?: number }): Promise<
   const candidates = [...awaiting, ...failed];
   const reminded: Array<{ experiment_id: string; detail: string }> = [];
   const skipped: Array<{ experiment_id: string; reason: string }> = [];
+  const failures: Array<{ experiment_id: string; detail: string }> = [];
 
   for (const state of candidates) {
+    if (state.stage === 'FAILED') {
+      skipped.push({ experiment_id: state.experiment_id, reason: 'failed_ship_requires_new_experiment' });
+      continue;
+    }
     const eligibility = shouldRemindGrowthHitl(state);
     if (!eligibility.remind) {
       skipped.push({ experiment_id: state.experiment_id, reason: eligibility.reason });
@@ -195,6 +229,7 @@ export async function remindStaleGrowthHitl(opts?: { limit?: number }): Promise<
     }
     if (!state.branch) {
       skipped.push({ experiment_id: state.experiment_id, reason: 'missing_branch' });
+      failures.push({ experiment_id: state.experiment_id, detail: 'missing_branch' });
       continue;
     }
     const freeze = isChangeFreezeActive();
@@ -208,17 +243,24 @@ export async function remindStaleGrowthHitl(opts?: { limit?: number }): Promise<
     const pr = await findOpenSecurityPr(state.branch);
     if (!pr) {
       skipped.push({ experiment_id: state.experiment_id, reason: 'pr_not_open' });
+      failures.push({ experiment_id: state.experiment_id, detail: 'pr_not_open' });
       continue;
     }
-    const result = await reissueGrowthHitlAndNotify(state, { reminder: true });
+    let result: { ok: boolean; detail: string };
+    try {
+      result = await reissueGrowthHitlAndNotify(state, { reminder: true });
+    } catch (e) {
+      result = { ok: false, detail: e instanceof Error ? e.message : String(e) };
+    }
     if (result.ok) {
       reminded.push({ experiment_id: state.experiment_id, detail: result.detail });
     } else {
       skipped.push({ experiment_id: state.experiment_id, reason: result.detail });
+      failures.push({ experiment_id: state.experiment_id, detail: result.detail });
     }
   }
 
-  return { checked: candidates.length, reminded, skipped };
+  return { checked: candidates.length, reminded, skipped, failures };
 }
 
 export async function watchOpenGrowthPrs(): Promise<{

@@ -783,13 +783,24 @@ export async function writeFilesOnBranch(opts: {
   message: string;
   files: Array<{ path: string; content: string }>;
   resetToMain?: boolean;
+  expectedBaseSha?: string;
 }): Promise<{ ok: boolean; sha?: string; detail: string; prUrl?: string }> {
   const cfg = githubConfig();
   if (!cfg) return { ok: false, detail: 'github_token_missing' };
+  if (opts.expectedBaseSha) {
+    const main = await getMainSha(cfg);
+    if (!main.ok) return { ok: false, detail: main.detail };
+    if (main.sha !== opts.expectedBaseSha) {
+      return { ok: false, detail: 'main_changed_before_patch' };
+    }
+  }
   const ensured = await ensureBranchFromMain(cfg, opts.branch, {
     resetToMain: opts.resetToMain ?? true,
   });
   if (!ensured.ok) return { ok: false, detail: ensured.detail };
+  if (opts.expectedBaseSha && ensured.baseSha !== opts.expectedBaseSha) {
+    return { ok: false, detail: 'branch_base_changed_before_patch' };
+  }
   const committed = await commitFilesToBranch({
     cfg,
     branch: opts.branch,
@@ -837,9 +848,38 @@ export async function readRepoFileAtRef(
   return fetchFileContent(cfg, path, ref);
 }
 
+/** Strict comparison used by Growth gates; API errors never look like an empty diff. */
+export async function compareGrowthCommits(
+  base: string,
+  head: string,
+): Promise<{ files: string[]; status: string }> {
+  const cfg = githubConfig();
+  if (!cfg) throw new Error('github_token_missing');
+  const res = await gh(
+    `/repos/${cfg.owner}/${cfg.repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`,
+    { token: cfg.token },
+  );
+  if (!res.ok) throw new Error(`github_compare_${res.status}`);
+  const json = (await res.json()) as {
+    status?: string;
+    files?: Array<{ filename?: string; previous_filename?: string }>;
+  };
+  const files = json.files || [];
+  if (files.length >= 300) throw new Error('github_compare_truncated');
+  return {
+    status: json.status || '',
+    files: [
+      ...new Set(
+        files.flatMap((f) => [f.filename, f.previous_filename].filter((p): p is string => Boolean(p))),
+      ),
+    ],
+  };
+}
+
 export async function mergeBranchToMain(opts: {
   branch: string;
   commitMessage: string;
+  expectedSha?: string;
 }): Promise<{ ok: boolean; detail: string; mergeSha?: string }> {
   const cfg = githubConfig();
   if (!cfg) return { ok: false, detail: 'github_token_missing' };
@@ -849,7 +889,7 @@ export async function mergeBranchToMain(opts: {
       method: 'POST',
       body: JSON.stringify({
         base: 'main',
-        head: opts.branch,
+        head: opts.expectedSha || opts.branch,
         commit_message: opts.commitMessage,
       }),
     });
@@ -947,7 +987,10 @@ export async function listOpenHarnessPrs(
     `/repos/${cfg.owner}/${cfg.repo}/pulls?state=open&base=main&per_page=100`,
     { token: cfg.token }
   );
-  if (!list.ok) return [];
+  if (!list.ok) {
+    if (prefix === 'growth/') throw new Error(`list_growth_prs_${list.status}`);
+    return [];
+  }
   const rows = (await list.json()) as Array<{
     number?: number;
     html_url?: string;

@@ -34,7 +34,7 @@ export async function runAeoSsotGate(opts?: { skip?: boolean }): Promise<{
   gates: Partial<GrowthGates>;
   detail: string;
 }> {
-  if (opts?.skip || process.env.GROWTH_SKIP_AEO_SSOT === '1') {
+  if (opts?.skip) {
     return {
       ok: true,
       gates: { verify_aeo_ssot: 'PASS' },
@@ -80,21 +80,28 @@ export async function evaluateAllGates(opts: {
     gate_evidence: null,
   };
 
+  gates.freeze_calendar_clear = false;
+  const stop = () => ({ ok: false, gates, details });
+
   const scope = runScopeGate(opts.files);
   Object.assign(gates, scope.gates);
   details.push(scope.detail);
+  if (!scope.ok) return stop();
 
   const sixb = runSection6bGate(opts.claimText);
   Object.assign(gates, sixb.gates);
   details.push(sixb.detail);
+  if (!sixb.ok) return stop();
 
   const aeo = await runAeoSsotGate({ skip: opts.skipAeoSsot });
   Object.assign(gates, aeo.gates);
   details.push(aeo.detail);
+  if (!aeo.ok) return stop();
 
   const freeze = runFreezeGate();
   Object.assign(gates, freeze.gates);
   details.push(freeze.detail);
+  if (!freeze.ok) return stop();
 
   if (opts.previewOk) {
     gates.preview_smoke_200 = 'PASS';
@@ -120,7 +127,7 @@ export function buildBriefLines(state: GrowthExperimentState): string[] {
   return [
     `1. TRIGGER: ${breach}`,
     `2. HYPOTHESIS: ${state.hypothesis}`,
-    `3. DIFF: ${state.files_touched.length} files · ${state.parameter_class} · rollback_sha=${(state.rollback_sha || 'n/a').slice(0, 12)}`,
+    `3. DIFF: ${state.files_touched.length} files · ${(state.changes || []).length} changes · ${state.parameter_class} · rollback_sha=${(state.rollback_sha || 'n/a').slice(0, 12)}`,
     `4. PREVIEW: ${state.preview_url || 'n/a'}  ·  gates: scope/${state.gates.allowed_parameter_scope} §6b/${state.gates.section_6b_claim_gate} aeo/${state.gates.verify_aeo_ssot} smoke/${state.gates.preview_smoke_200}`,
     `5. ACTION: Approve & Promote  |  Reject / Hold   (POST only · single-use)`,
   ];

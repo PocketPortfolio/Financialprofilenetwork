@@ -170,9 +170,13 @@ describe('growth HITL + cron contracts', () => {
     );
     expect(src).toContain('verifyVercelCron');
     expect(src).toContain('runGrowthEvalTick');
-    expect(src).toContain('runGrowthMaintenance');
-    expect(src).toContain('runGrowthIntegrity');
-    expect(src).toContain('integrity_fail');
+    const pipeline = readFileSync(
+      join(process.cwd(), 'lib/agentic-ops/growth/pipeline.ts'),
+      'utf8'
+    );
+    expect(pipeline).toContain('runGrowthMaintenance');
+    expect(pipeline).toContain('runGrowthIntegrity');
+    expect(pipeline).toContain('integrity_fail');
     expect(src).toContain('writeGrowthTickHeartbeat');
     expect(src).toContain('sendGrowthOpsAlert');
   });

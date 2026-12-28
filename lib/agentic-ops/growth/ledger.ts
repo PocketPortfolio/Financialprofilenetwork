@@ -5,7 +5,10 @@ import {
   GROWTH_TRACE_COLLECTION,
   type GrowthExperimentState,
   type GrowthStage,
+  type GrowthStepGate,
+  type GrowthStepGates,
 } from './types';
+import { countGrowthApprovalsToday, findGrowthConflict } from './reservation';
 
 function getDb() {
   if (!getApps().length) {
@@ -67,10 +70,102 @@ export async function createGrowthExperiment(
   });
 }
 
+export async function listAllGrowthExperiments(): Promise<GrowthExperimentState[]> {
+  const snap = await getDb().collection(GROWTH_EXPERIMENTS_COLLECTION).get();
+  return snap.docs.map((d) => d.data() as GrowthExperimentState);
+}
+
+/** Atomically reserve the target page, shared files, and daily approval capacity. */
+export async function reserveGrowthExperiment(
+  state: GrowthExperimentState,
+): Promise<{ ok: boolean; detail: string; state?: GrowthExperimentState }> {
+  const db = getDb();
+  const ref = expRef(state.experiment_id);
+  const lock = db.collection('growth_harness_meta').doc('reservation');
+  return db.runTransaction(async (tx) => {
+    const existing = await tx.get(ref);
+    await tx.get(lock);
+    const all = await tx.get(db.collection(GROWTH_EXPERIMENTS_COLLECTION));
+    if (existing.exists) return { ok: false, detail: 'experiment_already_exists' };
+    const experiments = all.docs.map((d) => d.data() as GrowthExperimentState);
+
+    if (state.source !== 'synthetic_dry_run') {
+      const conflict = findGrowthConflict(state, experiments);
+      if (conflict) {
+        return {
+          ok: false,
+          detail: `target_reserved:${conflict.experiment_id}:${conflict.stage}`,
+        };
+      }
+      if (countGrowthApprovalsToday(experiments) >= 2) {
+        return { ok: false, detail: 'daily_hitl_cap_reached' };
+      }
+    }
+
+    tx.set(ref, state);
+    tx.set(lock, { updated_at: new Date().toISOString(), experiment_id: state.experiment_id });
+    tx.set(db.collection(GROWTH_TRACE_COLLECTION).doc(state.trace_id), {
+      experiment_id: state.experiment_id,
+      events: [{ event: 'created', stage: state.stage, at: new Date().toISOString() }],
+      created_at: FieldValue.serverTimestamp(),
+    });
+    return { ok: true, detail: 'reserved', state };
+  });
+}
+
+export async function saveGrowthStepGates(
+  experimentId: string,
+  gates: GrowthStepGates,
+  gate: GrowthStepGate,
+): Promise<void> {
+  const db = getDb();
+  await db.runTransaction(async (tx) => {
+    const ref = expRef(experimentId);
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new Error(`experiment_missing:${experimentId}`);
+    const current = snap.data() as GrowthExperimentState;
+    tx.update(ref, {
+      [`step_gates.${gate.step}`]: gate,
+      updated_at: new Date().toISOString(),
+    });
+    if (current.trace_id) {
+      tx.set(
+        db.collection(GROWTH_TRACE_COLLECTION).doc(current.trace_id),
+        {
+          events: FieldValue.arrayUnion({
+            event: 'growth_step_gate',
+            step: gate.step,
+            status: gate.status,
+            detail: gate.detail,
+            at: gate.at || new Date().toISOString(),
+          }),
+          updated_at: Timestamp.now(),
+        },
+        { merge: true },
+      );
+    }
+  });
+}
+
+export async function requireGrowthTransition(
+  experimentId: string,
+  fromStages: GrowthStage[],
+  patch: Partial<GrowthExperimentState> & { stage: GrowthStage },
+): Promise<GrowthExperimentState> {
+  const next = await transitionGrowthStage(experimentId, fromStages, {
+    ...patch,
+  }, true);
+  if (!next) {
+    throw new Error(`transition_failed:${experimentId}:${fromStages.join(',')}->${patch.stage}`);
+  }
+  return next;
+}
+
 export async function transitionGrowthStage(
   experimentId: string,
   fromStages: GrowthStage[],
-  patch: Partial<GrowthExperimentState> & { stage: GrowthStage }
+  patch: Partial<GrowthExperimentState> & { stage: GrowthStage },
+  strict = false,
 ): Promise<GrowthExperimentState | null> {
   const db = getDb();
   const ref = expRef(experimentId);
@@ -79,7 +174,7 @@ export async function transitionGrowthStage(
     if (!snap.exists) return null;
     const current = snap.data() as GrowthExperimentState;
     if (!fromStages.includes(current.stage)) {
-      return current;
+      return strict ? null : current;
     }
     const next: GrowthExperimentState = {
       ...current,
@@ -139,18 +234,7 @@ export async function listGrowthByStage(
 }
 
 export async function countHitlDispatchedToday(): Promise<number> {
-  const start = new Date();
-  start.setUTCHours(0, 0, 0, 0);
-  const iso = start.toISOString();
-  const snap = await getDb()
-    .collection(GROWTH_EXPERIMENTS_COLLECTION)
-    .where('hitl_status', '==', 'AWAITING_ABBA_POST_APPROVAL')
-    .limit(50)
-    .get();
-  return snap.docs.filter((d) => {
-    const s = d.data() as GrowthExperimentState;
-    return s.created_at >= iso;
-  }).length;
+  return countGrowthApprovalsToday(await listAllGrowthExperiments());
 }
 
 export function isRealPromotedShip(state: GrowthExperimentState): boolean {
@@ -213,6 +297,31 @@ export async function consumeGrowthHitlJti(
     };
     tx.set(ref, next);
     return { ok: true, state: next };
+  });
+}
+
+export async function acquireGrowthTickLease(owner: string): Promise<boolean> {
+  const db = getDb();
+  const ref = db.collection('growth_harness_meta').doc('tick_lease');
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const data = snap.exists ? snap.data() : null;
+    if (data && typeof data.expires_at === 'number' && data.expires_at > Date.now()) {
+      return false;
+    }
+    tx.set(ref, { owner, expires_at: Date.now() + 10 * 60 * 1000 });
+    return true;
+  });
+}
+
+export async function releaseGrowthTickLease(owner: string): Promise<void> {
+  const db = getDb();
+  const ref = db.collection('growth_harness_meta').doc('tick_lease');
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (snap.exists && snap.data()?.owner === owner) {
+      tx.set(ref, { owner, expires_at: 0 });
+    }
   });
 }
 

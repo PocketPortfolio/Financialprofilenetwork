@@ -5,6 +5,7 @@
 import { getFirestore } from 'firebase-admin/firestore';
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { sendGrowthOpsAlert } from './ops-alert';
+import type { GrowthStepGates } from './types';
 
 export const GROWTH_HARNESS_META_COLLECTION = 'growth_harness_meta';
 export const GROWTH_HARNESS_LATEST_DOC = 'latest_tick';
@@ -22,6 +23,7 @@ export interface GrowthTickHeartbeat {
   integrity_status?: string | null;
   experiment_id?: string | null;
   maintenance?: unknown;
+  step_gates?: GrowthStepGates;
 }
 
 function getDb() {

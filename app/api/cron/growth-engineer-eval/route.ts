@@ -1,7 +1,5 @@
 import { NextResponse } from 'next/server';
 import { verifyVercelCron } from '@/lib/cron/verify-vercel-cron';
-import { runGrowthIntegrity } from '@/lib/agentic-ops/growth/integrity';
-import { runGrowthMaintenance } from '@/lib/agentic-ops/growth/loop';
 import { runGrowthEvalTick } from '@/lib/agentic-ops/growth/pipeline';
 import { writeGrowthTickHeartbeat } from '@/lib/agentic-ops/growth/heartbeat';
 import { sendGrowthOpsAlert } from '@/lib/agentic-ops/growth/ops-alert';
@@ -11,9 +9,8 @@ export const maxDuration = 300;
 
 /**
  * Growth Engineer Harness — 6h telemetry evaluator.
- * Maintenance first (repair false locks, 72h/7d readouts, HITL remind/expire),
- * then one live experiment. HITL briefs → ceo@ (cap 2/day).
- * Every tick writes a heartbeat. Failures page ai@, not ceo@.
+ * The pipeline runs maintenance, integrity, and every experiment step in order.
+ * A failed step stops the chain. Failures page ai@, not ceo@.
  */
 export async function GET(request: Request) {
   const auth = verifyVercelCron(request);
@@ -24,75 +21,57 @@ export async function GET(request: Request) {
   const started = new Date().toISOString();
 
   try {
-    const maintenance = await runGrowthMaintenance();
-    const integrity = await runGrowthIntegrity({ liveTelemetry: true });
-    if (!integrity.ok) {
-      await writeGrowthTickHeartbeat({
-        at: started,
-        ok: false,
-        http_status: 503,
-        detail: 'integrity_fail',
-        integrity_status: integrity.status,
-        experiment_id: null,
-        maintenance,
-      });
-      await sendGrowthOpsAlert({
-        subject: '[Growth harness] integrity FAIL — eval refused',
-        lines: [
-          `Integrity status: ${integrity.status}`,
-          `Failed: ${integrity.failed.join(', ') || 'none'}`,
-          'Eval tick refused. CEO was not paged.',
-        ],
-      });
-      return NextResponse.json(
-        {
-          ok: false,
-          detail: 'integrity_fail',
-          integrity: {
-            status: integrity.status,
-            failed: integrity.failed,
-            degraded: integrity.degraded,
-          },
-          experiment_id: null,
-          maintenance,
-          tick_limit: 0,
-        },
-        { status: 503 },
-      );
-    }
-
     const result = await runGrowthEvalTick({
       dryRun: false,
       forceSeed: false,
       fixtureTelemetry: process.env.GROWTH_TELEMETRY_FIXTURE === '1',
     });
 
-    await writeGrowthTickHeartbeat({
+    const httpStatus = result.ok ? 200 : 503;
+    const heartbeat = await writeGrowthTickHeartbeat({
       at: started,
       ok: result.ok,
-      http_status: 200,
+      http_status: httpStatus,
       detail: result.detail,
-      integrity_status: integrity.status,
+      integrity_status: result.integrity?.status ?? null,
       experiment_id: result.experiment?.experiment_id ?? null,
-      maintenance,
+      maintenance: result.maintenance ?? null,
+      step_gates: result.step_gates,
     });
 
-    return NextResponse.json({
-      ok: result.ok,
-      detail: result.detail,
-      experiment_id: result.experiment?.experiment_id ?? null,
-      stage: result.experiment?.stage ?? null,
-      target_path: result.experiment?.target_path ?? null,
-      preview_url: result.experiment?.preview_url ?? null,
-      patch_commit_sha: result.experiment?.patch_commit_sha ?? null,
-      maintenance,
-      integrity: {
-        status: integrity.status,
-        failed: integrity.failed,
-        degraded: integrity.degraded,
+    if (!heartbeat.ok) {
+      await sendGrowthOpsAlert({
+        subject: '[Growth harness] heartbeat write failed',
+        lines: [`Detail: ${heartbeat.detail}`, `Tick result: ${result.detail}`],
+      });
+      return NextResponse.json(
+        { ok: false, detail: `heartbeat_write_failed:${heartbeat.detail}`, tick_detail: result.detail },
+        { status: 503 },
+      );
+    }
+
+    return NextResponse.json(
+      {
+        ok: result.ok,
+        detail: result.detail,
+        experiment_id: result.experiment?.experiment_id ?? null,
+        stage: result.experiment?.stage ?? null,
+        target_path: result.experiment?.target_path ?? null,
+        preview_url: result.experiment?.preview_url ?? null,
+        patch_commit_sha: result.experiment?.patch_commit_sha ?? null,
+        maintenance: result.maintenance ?? null,
+        step_gates: result.step_gates,
+        integrity: result.integrity
+          ? {
+              status: result.integrity.status,
+              failed: result.integrity.failed,
+              degraded: result.integrity.degraded,
+            }
+          : null,
+        tick_limit: 1,
       },
-      tick_limit: 1,
-    });
+      { status: httpStatus },
+    );
   } catch (e) {
     const message = e instanceof Error ? e.message : 'growth_eval_failed';
     console.error('[cron/growth-engineer-eval]', message);
@@ -104,10 +83,7 @@ export async function GET(request: Request) {
     });
     await sendGrowthOpsAlert({
       subject: '[Growth harness] eval cron 500',
-      lines: [
-        `Error: ${message}`,
-        'Eval tick crashed. CEO was not paged.',
-      ],
+      lines: [`Error: ${message}`, 'Eval tick crashed. CEO was not paged.'],
     });
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { applyBotGateMiddleware } from '@/lib/bot-gate-middleware';
-import { nextWithGeoCountry } from '@/lib/middleware/geo-country';
+import { nextWithGeoCountry, rewriteWithGeoCountry } from '@/lib/middleware/geo-country';
 import {
   isLocalOpenDevHost,
   isLocalPocketDevHost,
@@ -152,12 +152,12 @@ export async function middleware(request: NextRequest) {
     if (!isOpenSurfaceRoute(pathname)) {
       const url = request.nextUrl.clone();
       url.pathname = OPEN_NOT_FOUND_REWRITE;
-      return NextResponse.rewrite(url);
+      return rewriteWithGeoCountry(request, url);
     }
 
     const url = request.nextUrl.clone();
     url.pathname = `/open${pathname}`;
-    return NextResponse.rewrite(url);
+    return rewriteWithGeoCountry(request, url);
   }
 
   // On the Pocket Portfolio host, /open/* is the implementation detail of the

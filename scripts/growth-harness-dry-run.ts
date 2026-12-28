@@ -6,7 +6,7 @@ import { runGrowthEvalTick } from '../lib/agentic-ops/growth/pipeline';
 import { getGrowthExperiment } from '../lib/agentic-ops/growth/ledger';
 import { getFirestore } from 'firebase-admin/firestore';
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
-import { GROWTH_TRACE_COLLECTION } from '../lib/agentic-ops/growth/types';
+import { GROWTH_PREAPPROVAL_STEPS, GROWTH_TRACE_COLLECTION } from '../lib/agentic-ops/growth/types';
 
 async function main() {
   if (!getApps().length) {
@@ -54,14 +54,22 @@ async function main() {
     .doc(live.trace_id)
     .get();
   const events = (snap.data()?.events as Record<string, unknown>[]) || [];
-  const dispatched = [...events]
-    .reverse()
-    .find((e) => e.event === 'growth_hitl_dispatched');
-  console.log('hitl_dispatched', dispatched || 'MISSING');
-  if (!dispatched || (dispatched.email_ok !== true && !dispatched.email_id)) {
-    // Allow email_error in local if Resend missing — still require dispatch attempt
-    if (!dispatched) process.exit(1);
-    console.warn('WARN: email not ok', dispatched.email_error);
+  const dispatched = events.find((e) => e.event === 'growth_hitl_dispatched');
+  const held = events.find((e) => e.event === 'growth_hitl_dry_run_held');
+  if (!result.ok || dispatched || !held || !live.changes?.length) {
+    console.error('FAIL: dry run must record changes and hold the approval email', {
+      dispatched: Boolean(dispatched),
+      held: Boolean(held),
+      changes: live.changes?.length || 0,
+    });
+    process.exit(1);
+  }
+  const incomplete = GROWTH_PREAPPROVAL_STEPS.filter(
+    (step) => live.step_gates?.[step]?.status !== 'PASS',
+  );
+  if (incomplete.length) {
+    console.error('FAIL: incomplete dry-run gates', incomplete.join(','));
+    process.exit(1);
   }
 
   console.log('VERDICT PASS');

@@ -5,6 +5,8 @@
  */
 import { getGithubRepoConfig } from '../github-api';
 import { pollVercelPreviewForBranch, requestVercelPreviewDeployment } from '../vercel-preview';
+import { verifyRenderedGrowthChanges } from './contract';
+import type { GrowthChange } from './types';
 
 export type PreviewSmokeResult = {
   ok: boolean;
@@ -74,6 +76,7 @@ async function httpSmoke(opts: {
   origin: string;
   path: string;
   needle?: string | null;
+  changes?: GrowthChange[];
 }): Promise<{ ok: boolean; detail: string }> {
   const url = `${opts.origin.replace(/\/$/, '')}${opts.path.startsWith('/') ? opts.path : `/${opts.path}`}`;
   try {
@@ -89,6 +92,11 @@ async function httpSmoke(opts: {
     if (opts.needle && !html.includes(opts.needle)) {
       return { ok: false, detail: 'preview_missing_commercial_copy' };
     }
+    if (opts.changes) {
+      const rendered = verifyRenderedGrowthChanges(html, opts.changes);
+      if (!rendered.ok) return { ok: false, detail: `preview_${rendered.detail}` };
+      return { ok: true, detail: `preview_smoke_200:${rendered.detail}` };
+    }
     return { ok: true, detail: 'preview_smoke_200' };
   } catch (e) {
     return { ok: false, detail: e instanceof Error ? e.message : 'preview_fetch_failed' };
@@ -100,6 +108,7 @@ export async function smokeGrowthPreview(opts: {
   sha: string;
   smokePath: string;
   needle?: string | null;
+  changes?: GrowthChange[];
   timeoutMs?: number;
 }): Promise<PreviewSmokeResult> {
   const timeoutMs = opts.timeoutMs ?? 210_000;
@@ -133,6 +142,7 @@ export async function smokeGrowthPreview(opts: {
       origin: previewOrigin,
       path: opts.smokePath,
       needle: opts.needle,
+      changes: opts.changes,
     });
     lastDetail = smoked.detail;
     if (smoked.ok) {

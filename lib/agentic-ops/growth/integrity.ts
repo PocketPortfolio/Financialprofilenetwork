@@ -11,10 +11,14 @@ import { LAST_HUMAN_VERIFIED, NUMBERS_SNAPSHOT, SOVEREIGN_THRESHOLDS } from '../
 import { bingConfigured } from '../../telemetry/bing-webmaster-client';
 import { CCO_GROWTH_TARGETS } from './cco-targets';
 import { collectTelemetrySnapshot, type TelemetrySnapshot } from './connectors';
-import { isRealPromotedShip, listGrowthExperiments } from './ledger';
+import { isRealPromotedShip, listAllGrowthExperiments, listGrowthExperiments } from './ledger';
 import { planPatchFiles } from './patch';
 import { detectSignals } from './signals';
 import { isAllowedGrowthPath } from './scope';
+import { growthFieldVariants, listGrowthContracts, verifyGrowthAlignment } from './contract';
+import { GrowthGateChain, verifyPreapprovalGates } from './step-gates';
+import { GROWTH_STEPS } from './types';
+import { findGrowthConflict } from './reservation';
 
 export type IntegrityLevel = 'PASS' | 'FAIL' | 'DEGRADED';
 
@@ -156,9 +160,44 @@ export async function runGrowthIntegrity(opts?: {
       commercial_ev: 5,
     });
     check(
-      'architecture_patch_touches_serp_and_h1',
-      archPlan.files.some((f) => f.path === 'app/open/architecture/page.tsx') &&
-        archPlan.files.some((f) => f.path === 'app/architecture/page.tsx'),
+      'architecture_heading_patch_matches_hypothesis',
+      archPlan.files.some((f) => f.path === 'lib/aeo/open-buyer-diligence.ts') &&
+        archPlan.files.some((f) => f.path === 'app/architecture/page.tsx') &&
+        !archPlan.files.some((f) => f.path === 'app/open/architecture/page.tsx'),
+      archPlan.files.map((f) => f.path).join(','),
+    );
+
+    const contracts = listGrowthContracts();
+    const unsupported = CCO_GROWTH_TARGETS.filter(
+      (t) =>
+        !(t.surface === 'open' && t.target_path === '/tier1designpartner') &&
+        !contracts.some((c) => c.surface === t.surface && c.target_path === t.target_path),
+    );
+    const invalidContracts = contracts.filter(
+      (c) => !c.files.length || c.files.some((f) => !isAllowedGrowthPath(f)),
+    );
+    check(
+      'hypothesis_contracts_cover_active_targets',
+      unsupported.length === 0 && invalidContracts.length === 0,
+      [...unsupported.map((t) => `${t.surface}${t.target_path}`), ...invalidContracts.map((c) => c.hypothesis)].join(',') ||
+        `${contracts.length}_contracts`,
+    );
+
+    const chain = new GrowthGateChain();
+    let blockedOutOfOrder = false;
+    let executedOutOfOrder = false;
+    try {
+      await chain.run('merge', () => {
+        executedOutOfOrder = true;
+        return { ok: true, detail: 'unexpected' };
+      });
+    } catch {
+      blockedOutOfOrder = true;
+    }
+    check(
+      'sequential_step_gates_enforced',
+      blockedOutOfOrder && !executedOutOfOrder,
+      `${GROWTH_STEPS.length}_ordered_steps`,
     );
 
     const importPlan = planPatchFiles({
@@ -199,7 +238,9 @@ export async function runGrowthIntegrity(opts?: {
     const liveCheap = await probeLive('https://www.pocketportfolio.app/cheapest-portfolio-tracker-no-subscription');
     const liveCheapOk =
       liveCheap.status === 200 &&
-      liveCheap.body.includes('Cheap Portfolio Management Software') &&
+      growthFieldVariants('cheap_title').some((title) =>
+        liveCheap.body.replace(/<[^>]+>/g, '').includes(title.replace(/ \| Pocket Portfolio$/, '')),
+      ) &&
       !liveCheap.body.includes('£100 lifetime deal');
     check(
       'live_cheap_serp',
@@ -314,6 +355,51 @@ export async function runGrowthIntegrity(opts?: {
             e.cooldown_until &&
             Date.parse(e.cooldown_until) > Date.now(),
         );
+        const allExperiments = await listAllGrowthExperiments();
+        const invalidPending = allExperiments.filter((e) => {
+          if (e.source === 'synthetic_dry_run' || e.stage !== 'HITL_AWAITING') return false;
+          return (
+            !verifyPreapprovalGates(e).ok ||
+            !verifyGrowthAlignment(e).ok ||
+            Boolean(findGrowthConflict(e, allExperiments))
+          );
+        });
+        check(
+          'pending_approvals_have_verified_changes',
+          invalidPending.length === 0,
+          invalidPending.map((e) => e.experiment_id).join(',') || 'clear',
+        );
+
+        const unverified = allExperiments.filter(
+          (e) =>
+            e.gate_version === 2 &&
+            e.source !== 'synthetic_dry_run' &&
+            (e.stage === 'MERGED_PENDING_VERIFY' ||
+              (e.stage === 'PROMOTED' &&
+                (e.step_gates?.production?.status !== 'PASS' ||
+                  e.step_gates?.indexnow?.status !== 'PASS'))),
+        );
+        check(
+          'merged_experiments_verified_in_production',
+          unverified.length === 0,
+          unverified.map((e) => `${e.experiment_id}:${e.stage}`).join(',') || 'clear',
+        );
+
+        const legacyMismatches = realLocks.filter(
+          (e) =>
+            e.gate_version !== 2 &&
+            e.surface === 'open' &&
+            e.target_path === '/' &&
+            e.parameter_class === 'buyer_noun_h2' &&
+            e.files_touched?.length === 1 &&
+            e.files_touched[0] === 'app/open/page.tsx',
+        );
+        check(
+          'no_mismatched_legacy_observation_locks',
+          legacyMismatches.length === 0,
+          legacyMismatches.map((e) => e.experiment_id).join(',') || 'clear',
+        );
+
         const locked = new Set(realLocks.map((e) => e.target_url));
         const signals = detectSignals(snapshot, { lockedUrls: locked });
         check(

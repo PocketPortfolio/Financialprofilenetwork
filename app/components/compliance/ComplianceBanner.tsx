@@ -51,6 +51,10 @@ export function ComplianceBanner({ countryCode = 'US' }: { countryCode?: string 
 /** Server wrapper — reads x-user-country injected by middleware. */
 export async function ComplianceBannerServer() {
   const h = await headers();
-  const country = h.get('x-user-country') || 'US';
+  const country =
+    h.get('x-user-country')?.trim() ||
+    h.get('cf-ipcountry')?.trim() ||
+    h.get('x-vercel-ip-country')?.trim() ||
+    'US';
   return <ComplianceBanner countryCode={country} />;
 }

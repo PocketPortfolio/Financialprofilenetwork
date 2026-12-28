@@ -19,6 +19,7 @@ export type GrowthStage =
   | 'HITL_AWAITING'
   | 'APPROVED'
   | 'APPROVED_PENDING_MERGE'
+  | 'MERGED_PENDING_VERIFY'
   | 'PROMOTED'
   | 'REJECTED'
   | 'EXPIRED'
@@ -82,7 +83,70 @@ export interface GrowthMemoryFields {
   suppress_identical_hypothesis: boolean;
 }
 
+export const GROWTH_PREAPPROVAL_STEPS = [
+  'maintenance',
+  'integrity',
+  'telemetry',
+  'signals',
+  'hypothesis',
+  'reservation',
+  'patch',
+  'scope',
+  'alignment',
+  'claims',
+  'aeo',
+  'freeze',
+  'preview',
+  'approval_email',
+] as const;
+
+export const GROWTH_POSTAPPROVAL_STEPS = [
+  'approval',
+  'pre_merge',
+  'merge',
+  'production',
+  'indexnow',
+  'readout_72h',
+  'readout_7d',
+] as const;
+
+export const GROWTH_STEPS = [
+  ...GROWTH_PREAPPROVAL_STEPS,
+  ...GROWTH_POSTAPPROVAL_STEPS,
+] as const;
+
+export type GrowthStep = (typeof GROWTH_STEPS)[number];
+
+export interface GrowthStepGate {
+  step: GrowthStep;
+  status: 'PENDING' | 'PASS' | 'FAIL' | 'WAITING' | 'IDLE';
+  detail: string;
+  at: string | null;
+  simulated?: boolean;
+}
+
+export type GrowthStepGates = Partial<Record<GrowthStep, GrowthStepGate>>;
+
+export type GrowthElement = 'title' | 'description' | 'h1' | 'h2' | 'cta' | 'body';
+
+export interface GrowthChange {
+  field_id: string;
+  file: string;
+  element: GrowthElement;
+  label: string;
+  before: string;
+  after: string;
+  source_before: string;
+  source_after: string;
+}
+
 export interface GrowthExperimentState {
+  gate_version?: 2;
+  step_gates?: GrowthStepGates;
+  changes?: GrowthChange[];
+  merged_at?: string | null;
+  production_verified_at?: string | null;
+  hitl_dispatched_at?: string | null;
   experiment_id: string;
   trace_id: string;
   stage: GrowthStage;
