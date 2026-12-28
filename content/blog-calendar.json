@@ -2002,7 +2002,7 @@
     "date": "2026-12-28",
     "title": "Why Open Source Matters: The Pocket Portfolio Story",
     "slug": "why-open-source-matters-the-pocket-portfolio-story",
-    "status": "pending",
+    "status": "published",
     "pillar": "product",
     "keywords": [
       "sovereign sync",
@@ -2012,7 +2012,8 @@
       "source"
     ],
     "category": "deep-dive",
-    "scheduledTime": "09:00"
+    "scheduledTime": "09:00",
+    "publishedAt": "2026-12-28T09:00:41.816Z"
   },
   {
     "id": "week-52-post-2",
