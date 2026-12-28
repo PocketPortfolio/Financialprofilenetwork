@@ -1,4 +1,4 @@
-/* growth-harness:GRO-2026-12-21-a07c6489 */
+/* growth-harness:GRO-2026-12-28-653583fa */
 /**
  * canonical-claims.ts — Single Source of Truth (SSOT) for Pocket Portfolio's
  * machine-readable identity. Every public surface (/press, /llms.txt, JSON-LD
@@ -526,7 +526,7 @@ export const TIER1_DESIGN_PARTNER = {
   path: '/tier1designpartner',
   url: URLS.tier1DesignPartner,
   eyebrow: 'Wealth-tech design partnership',
-  headline: 'The Open Portfolio design partnership for wealth-tech BYOC.',
+  headline: 'CISO design partnership for wealth-tech BYOC.',
   subheadline:
     'A clean-room design partnership for regulated wealth platforms — reduce audit perimeter by keeping client ledgers inside the buyer’s approved environment, and prove value via a bounded, stateless inference boundary.',
   ogImage: '/og/tier1designpartner.png',
@@ -842,7 +842,7 @@ export const OPEN_LEARN_PHILOSOPHY = [
 ] as const;
 
 export const OPEN_LEARN_HUB_COPY = {
-  title: 'Architecture Briefs for CTOs and CISOs',
+  title: 'CISO and CTO Architecture Briefs',
   subtitle:
     'Published doctrine for CTOs, CISOs, and platform operators evaluating sovereign ingestion and stateless inference.',
   philosophyHeading: 'Foundational concepts',
