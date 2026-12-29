@@ -24,6 +24,7 @@ import {
   SDK,
   PACKAGES,
   NUMBERS_SNAPSHOT,
+  publicPressReceipts,
   URLS,
 } from '@/lib/canonical-claims';
 import {
@@ -127,7 +128,7 @@ function LdBlock({ data, id }: { data: unknown; id: string }) {
 
 export default async function PressPage() {
   const live = await readLiveAggregate();
-  const receiptRows = withLiveNpmReceipts(NUMBERS_SNAPSHOT, live);
+  const receiptRows = publicPressReceipts(withLiveNpmReceipts(NUMBERS_SNAPSHOT, live));
 
   const webPageLd = buildWebPageLd({
     dateModified: live.lastUpdated,
@@ -332,7 +333,7 @@ export default async function PressPage() {
           </h2>
           <p style={{ margin: '0 0 12px', fontSize: '13px', color: 'var(--text-secondary)' }}>
             Every row carries an internal evidence ID that resolves back to a primary artifact
-            (regulator text, IBM cost-of-breach report, GA4 dashboard, npm Downloads API, etc.).
+            (regulator text, IBM cost-of-breach report, npm Downloads API).
             TRAC-01 / TRAC-02 track the live npm Downloads API when available so they match the
             distribution signal above; other rows remain dated artifact receipts.
           </p>

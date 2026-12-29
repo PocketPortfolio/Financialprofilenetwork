@@ -14,14 +14,14 @@ describe('withLiveNpmReceipts', () => {
 
     const trac01 = rows.find((r) => r.numbersPackRowId === 'TRAC-01');
     const trac02 = rows.find((r) => r.numbersPackRowId === 'TRAC-02');
-    const mau = rows.find((r) => r.numbersPackRowId === 'TRAC-07');
+    const launch = rows.find((r) => r.numbersPackRowId === 'TRAC-11');
 
     expect(trac01?.value).toBe(20000);
     expect(trac01?.asOf).toBe('2026-10-20');
     expect(trac02?.value).toBe(300);
     expect(trac02?.asOf).toBe('2026-10-20');
-    expect(mau?.value).toBe(NUMBERS_SNAPSHOT.find((r) => r.numbersPackRowId === 'TRAC-07')?.value);
-    expect(mau?.asOf).toBe(NUMBERS_SNAPSHOT.find((r) => r.numbersPackRowId === 'TRAC-07')?.asOf);
+    expect(launch?.value).toBe(NUMBERS_SNAPSHOT.find((r) => r.numbersPackRowId === 'TRAC-11')?.value);
+    expect(launch?.asOf).toBe(NUMBERS_SNAPSHOT.find((r) => r.numbersPackRowId === 'TRAC-11')?.asOf);
   });
 
   test('leaves snapshot rows unchanged when source is snapshot', () => {

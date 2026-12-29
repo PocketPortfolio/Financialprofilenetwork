@@ -292,7 +292,7 @@ Always check `result.warnings` for parsing issues.
 
 See this library in action at [pocketportfolio.app](https://www.pocketportfolio.app) - a free, open-source portfolio tracker.
 
-Upload your broker CSV and see your portfolio visualized instantly. No signup required.
+Open Pocket Portfolio. The ledger is local-first. /import asks the visitor to sign in with Google or Microsoft. Broker import landers currently parse a CSV in the browser. Sign-in is required for Drive or OneDrive sync.
 
 ## Support the Project
 

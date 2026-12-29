@@ -769,7 +769,7 @@ export default function DesktopTerminalView({
                 <li>Track {normalizedSymbol} performance</li>
                 <li>Real-time price updates</li>
                 <li>Portfolio analytics</li>
-                <li>No signup required</li>
+                <li>/import asks the visitor to sign in with Google or Microsoft. Broker import landers currently parse a CSV in the browser.</li>
               </ul>
             </div>
             

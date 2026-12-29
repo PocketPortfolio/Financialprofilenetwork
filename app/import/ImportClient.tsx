@@ -5,6 +5,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useTrades } from '../hooks/useTrades';
 import CSVImporter from '../components/CSVImporter';
 import AlertModal from '../components/modals/AlertModal';
+import SignInOptions from '../components/auth/SignInOptions';
 
 interface Trade {
   id: string;
@@ -18,7 +19,8 @@ interface Trade {
 }
 
 export default function ImportClient() {
-  const { isAuthenticated, user, signInWithGoogle, logout } = useAuth();
+  const { isAuthenticated, user, signInWithGoogle, signInWithMicrosoft, logout } = useAuth();
+  const [authBusy, setAuthBusy] = useState(false);
   const { importTrades } = useTrades();
   const [importHistory, setImportHistory] = useState<Array<{
     id: string;
@@ -88,22 +90,34 @@ export default function ImportClient() {
             <p style={{ color: 'var(--muted)', marginBottom: '24px' }}>
               Import your trades from any broker with our universal CSV importer
             </p>
-            <button
-              onClick={signInWithGoogle}
-              style={{
-                background: 'linear-gradient(135deg, var(--accent-warm) 0%, #f59e0b 100%)',
-                color: 'white',
-                border: 'none',
-                borderRadius: '8px',
-                padding: '12px 24px',
-                fontSize: '16px',
-                fontWeight: '600',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease'
-              }}
-            >
-              Sign in with Google
-            </button>
+            <div style={{ maxWidth: 320, margin: '0 auto' }}>
+              <SignInOptions
+                busy={authBusy}
+                emphasizeGoogle
+                layout="stack"
+                onGoogle={async () => {
+                  setAuthBusy(true);
+                  try {
+                    await signInWithGoogle();
+                  } finally {
+                    setAuthBusy(false);
+                  }
+                }}
+                onMicrosoft={async () => {
+                  setAuthBusy(true);
+                  try {
+                    await signInWithMicrosoft();
+                  } catch (e) {
+                    const msg = e instanceof Error ? e.message : String(e);
+                    if (!msg.includes('popup-blocked')) {
+                      alert(msg || 'Microsoft sign-in failed');
+                    }
+                  } finally {
+                    setAuthBusy(false);
+                  }
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>

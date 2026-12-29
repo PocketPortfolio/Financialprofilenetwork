@@ -20,6 +20,9 @@ import {
   LAST_HUMAN_VERIFIED,
   LAST_HUMAN_VERIFIED_DATETIME,
   NUMBERS_SNAPSHOT,
+  PRESS_PUBLIC_RECEIPT_IDS,
+  REMOVED_PUBLIC_TRACTION_IDS,
+  publicPressReceipts,
   OPEN_ALIAS_ROUTES,
   OPEN_CANONICAL_HOST,
   OPEN_HOSTS,
@@ -105,6 +108,63 @@ describe('Sovereign Threshold #3 — resolution rule', () => {
   test('row IDs are unique', () => {
     const ids = NUMBERS_SNAPSHOT.map((r) => r.numbersPackRowId);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  test('NUMBERS_SNAPSHOT omits removed public traction rows', () => {
+    const ids = NUMBERS_SNAPSHOT.map((r) => r.numbersPackRowId);
+    for (const removed of REMOVED_PUBLIC_TRACTION_IDS) {
+      expect(ids).not.toContain(removed);
+    }
+    const serialized = JSON.stringify(NUMBERS_SNAPSHOT);
+    expect(serialized).not.toContain('4669');
+    expect(serialized).not.toContain('176000');
+    expect(serialized).not.toContain('176,000');
+    expect(serialized).not.toMatch(/"value":\s*822/);
+  });
+});
+
+describe('Public /press receipts allow-list', () => {
+  test('public press rows exclude TRAC-07, TRAC-09, and TRAC-12', () => {
+    const rows = publicPressReceipts(NUMBERS_SNAPSHOT);
+    const ids = rows.map((r) => r.numbersPackRowId);
+    expect(ids).toEqual([...PRESS_PUBLIC_RECEIPT_IDS]);
+    expect(ids).not.toContain('TRAC-07');
+    expect(ids).not.toContain('TRAC-09');
+    expect(ids).not.toContain('TRAC-12');
+  });
+
+  test('allow-list still drops restored April traction rows', () => {
+    const restored = [
+      ...NUMBERS_SNAPSHOT,
+      {
+        label: 'GA4 Monthly Active Users · 28-day window',
+        value: 4669,
+        numbersPackRowId: 'TRAC-07',
+        asOf: '2026-04-20',
+      },
+      {
+        label: 'Google Search Console impressions · 3-month window',
+        value: 176_000,
+        numbersPackRowId: 'TRAC-09',
+        asOf: '2026-04-20',
+      },
+      {
+        label: 'Orchestrated content-engine entries · 3 calendars · 246 published / 576 queued',
+        value: 822,
+        numbersPackRowId: 'TRAC-12',
+        asOf: '2026-04-24',
+      },
+    ];
+    const rows = publicPressReceipts(restored);
+    const printed = JSON.stringify(rows);
+    expect(printed).not.toContain('TRAC-07');
+    expect(printed).not.toContain('TRAC-09');
+    expect(printed).not.toContain('TRAC-12');
+    expect(printed).not.toContain('4669');
+    expect(printed).not.toContain('176000');
+    expect(printed).not.toContain('822');
+    expect(printed).not.toContain('4,669');
+    expect(printed).not.toContain('176,000');
   });
 });
 

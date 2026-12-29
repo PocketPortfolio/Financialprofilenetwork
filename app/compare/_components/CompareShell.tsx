@@ -62,6 +62,7 @@ export default function CompareShell({
   title,
   intro,
   lastReviewed,
+  reviewNote,
   jsonLd,
   children,
 }: {
@@ -69,6 +70,7 @@ export default function CompareShell({
   title: string;
   intro: ReactNode;
   lastReviewed: string;
+  reviewNote?: string;
   jsonLd: object;
   children: ReactNode;
 }) {
@@ -90,8 +92,9 @@ export default function CompareShell({
             </h1>
             <div style={{ fontSize: 17, color: 'var(--text-secondary)' }}>{intro}</div>
             <p style={{ fontSize: 12, color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', marginTop: 12 }}>
-              Last reviewed {lastReviewed} · Vendor facts taken from each vendor&apos;s public site; check them for
-              current pricing.
+              Last reviewed {lastReviewed} ·{' '}
+              {reviewNote ??
+                "Vendor facts taken from each vendor's public site; check them for current pricing."}
             </p>
           </header>
           {children}

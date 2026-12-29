@@ -34,7 +34,7 @@ export default function GoogleSheetsFormulaPage() {
       price: '0',
       priceCurrency: 'GBP'
     },
-    description: 'Generate free Google Sheets formulas to import live stock prices. No signup required.',
+    description: 'Generate free Google Sheets formulas to import live stock prices.',
     url: 'https://www.pocketportfolio.app/tools/google-sheets-formula',
     aggregateRating: {
       '@type': 'AggregateRating',
@@ -71,7 +71,7 @@ export default function GoogleSheetsFormulaPage() {
               maxWidth: '600px',
               margin: '0 auto'
             }}>
-              Generate free Google Sheets formulas to import live stock prices. No signup required.
+              Generate free Google Sheets formulas to import live stock prices.
             </p>
           </div>
 

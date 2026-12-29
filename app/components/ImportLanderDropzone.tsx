@@ -93,7 +93,7 @@ export default function ImportLanderDropzone({ brokerSlug, brokerDisplayName }: 
           lineHeight: 1.5,
         }}
       >
-        Parsed on-device. No server upload of your ledger. Sign-in optional for Drive sync later.
+        Parsed on-device. No server upload of your ledger. /import asks the visitor to sign in with Google or Microsoft. Broker import landers currently parse a CSV in the browser. Sign-in is required for Drive or OneDrive sync.
       </p>
 
       <CSVImporter onImport={handleImport} upsellReturnTo={`/import/${brokerSlug}`} />

@@ -300,27 +300,6 @@ export const NUMBERS_SNAPSHOT: ReadonlyArray<SnapshotRow> = [
     asOf: '2026-12-23',
   },
   {
-    /** Soft — excluded from agent llms feeds until re-verified (A3). Kept for press overlay hooks. */
-    label: 'GA4 Monthly Active Users · 28-day window',
-    value: 4669,
-    numbersPackRowId: 'TRAC-07',
-    asOf: '2026-04-20',
-  },
-  {
-    /** Soft — excluded from agent llms feeds until re-verified (A3). */
-    label: 'Google Search Console impressions · 3-month window',
-    value: 176_000,
-    numbersPackRowId: 'TRAC-09',
-    asOf: '2026-04-20',
-  },
-  {
-    /** Soft — excluded from agent llms feeds until re-verified (A3). */
-    label: 'Orchestrated content-engine entries · 3 calendars · 246 published / 576 queued',
-    value: 822,
-    numbersPackRowId: 'TRAC-12',
-    asOf: '2026-04-24',
-  },
-  {
     label: 'Production launch · soft anchor',
     value: 'October 2025',
     numbersPackRowId: 'TRAC-11',
@@ -353,7 +332,31 @@ export const NUMBERS_SNAPSHOT: ReadonlyArray<SnapshotRow> = [
 ];
 
 /** Soft telemetry IDs — must be ≤30d asOf to appear in llms.txt agent feeds. */
-export const AEO_SOFT_NUMBER_IDS = ['TRAC-01', 'TRAC-02', 'TRAC-07', 'TRAC-09', 'TRAC-12'] as const;
+export const AEO_SOFT_NUMBER_IDS = ['TRAC-01', 'TRAC-02'] as const;
+
+/**
+ * Public /press Numeric receipts allow-list. TRAC-07 / TRAC-09 / TRAC-12 are
+ * removed from public traction (CEO 29 Dec 2026). A later snapshot restore
+ * must not reprint those rows on /press.
+ */
+export const PRESS_PUBLIC_RECEIPT_IDS = [
+  'TRAC-01',
+  'TRAC-02',
+  'TRAC-11',
+  'SDK-04',
+  'REG-01',
+  'REG-03',
+  'CODB-01',
+] as const;
+
+export const REMOVED_PUBLIC_TRACTION_IDS = ['TRAC-07', 'TRAC-09', 'TRAC-12'] as const;
+
+export function publicPressReceipts(
+  rows: ReadonlyArray<SnapshotRow>,
+): SnapshotRow[] {
+  const allow = new Set<string>(PRESS_PUBLIC_RECEIPT_IDS);
+  return rows.filter((row) => allow.has(row.numbersPackRowId));
+}
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Articles (canonical owned content for AEO citation)
@@ -680,7 +683,9 @@ export const OPEN_INTELLIGENCE = {
   youtubeWatch: 'https://youtu.be/TNWNvyW67wc',
   youtubeChannel: 'https://www.youtube.com/@OpenIntelligenceUK',
   linkedInCompany: 'https://www.linkedin.com/company/open-portfolio-infrastructure/',
-  nextBriefing: 'The Client-Ledger Warehouse Problem',
+  nextBriefing: 'DORA, the EU AI Act, and the Data Minimization Fallacy',
+  nextBriefingLine:
+    'Next briefing, scheduled: DORA, the EU AI Act, and the Data Minimization Fallacy. The S3 watch page is not public yet. Watch the intro trailer.',
   architectureHref: '/architecture',
   learnWarehouseHref: '/learn/edge-ingestion-vs-warehouse',
 } as const;

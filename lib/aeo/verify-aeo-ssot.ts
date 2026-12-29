@@ -5,13 +5,26 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  AEO_SOFT_NUMBER_IDS,
   LAST_HUMAN_VERIFIED,
   NUMBERS_SNAPSHOT,
+  REMOVED_PUBLIC_TRACTION_IDS,
   SOVEREIGN_THRESHOLDS,
 } from '../canonical-claims';
 import { buildOpenLlmsSummary, buildPocketLlmsSummary } from '../llms-feed';
 
-const SOFT_ROW_IDS = new Set(['TRAC-01', 'TRAC-02', 'TRAC-07', 'TRAC-09', 'TRAC-12']);
+const SOFT_ROW_IDS = new Set<string>(AEO_SOFT_NUMBER_IDS);
+const REMOVED_TRACTION_MARKERS = [
+  ...REMOVED_PUBLIC_TRACTION_IDS,
+  '4,669',
+  '4669',
+  '176,000',
+  '176000',
+  'GA4 Monthly Active Users',
+  'Google Search Console impressions',
+  'Orchestrated content-engine entries',
+  'GA4 MAU',
+] as const;
 
 function ageDays(isoDate: string): number {
   const t = Date.parse(`${isoDate}T00:00:00Z`);
@@ -100,12 +113,19 @@ export async function verifyAeoSsot(opts?: {
     };
   }
 
-  if (/GA4 MAU \(28-day\)/i.test(files.open)) {
-    const mau = NUMBERS_SNAPSHOT.find((r) => r.numbersPackRowId === 'TRAC-07');
-    if (mau && ageDays(mau.asOf) > maxAge) {
+  for (const marker of REMOVED_TRACTION_MARKERS) {
+    if (files.pocket.includes(marker) || files.open.includes(marker)) {
       return {
         ok: false,
-        detail: `Open llms.txt cites stale GA4 MAU (TRAC-07 asOf ${mau.asOf})`,
+        detail: `llms feed reprints removed public traction marker: ${marker}`,
+      };
+    }
+  }
+  for (const id of REMOVED_PUBLIC_TRACTION_IDS) {
+    if (NUMBERS_SNAPSHOT.some((row) => row.numbersPackRowId === id)) {
+      return {
+        ok: false,
+        detail: `${id} remains in NUMBERS_SNAPSHOT after public-traction removal`,
       };
     }
   }

@@ -46,9 +46,7 @@ const COL = {
 
 export interface TearSheetMetrics {
   npmFormatted: string;
-  mauFormatted: string;
   npmAsOf: string;
-  mauAsOf: string;
   npmLive: boolean;
 }
 
@@ -64,9 +62,7 @@ export async function loadTearSheetMetrics(): Promise<TearSheetMetrics> {
       const asOf = live.fetchedAt.split('T')[0] ?? snapshot.npmAsOf;
       return {
         npmFormatted: live.totalDownloads.toLocaleString('en-GB'),
-        mauFormatted: snapshot.mauFormatted,
         npmAsOf: asOf,
-        mauAsOf: snapshot.mauAsOf,
         npmLive: true,
       };
     }
@@ -75,9 +71,7 @@ export async function loadTearSheetMetrics(): Promise<TearSheetMetrics> {
   }
   return {
     npmFormatted: snapshot.npmFormatted,
-    mauFormatted: snapshot.mauFormatted,
     npmAsOf: snapshot.npmAsOf,
-    mauAsOf: snapshot.mauAsOf,
     npmLive: false,
   };
 }
@@ -731,17 +725,17 @@ function buildSlide2(s: PptxSlide, metrics: TearSheetMetrics) {
     fontSize: 7.5,
     color: COL.amber,
   });
-  s.addText(ascii(metrics.mauFormatted), {
+  s.addText(ascii('Live consumer harness'), {
     x: 7.25,
     y: 3.74,
     w: 5.5,
     h: 0.48,
     fontFace: COL.mono,
-    fontSize: 28,
+    fontSize: 16,
     bold: true,
     color: COL.amber,
   });
-  s.addText(ascii(`MAU · 28-day GA4 · TRAC-07 · ${metrics.mauAsOf}`), {
+  s.addText(ascii('CSV import on the same SDK'), {
     x: 7.25,
     y: 4.18,
     w: 5.6,
@@ -792,7 +786,7 @@ function buildSlide2(s: PptxSlide, metrics: TearSheetMetrics) {
 
   footerBar(
     s,
-    `Architecture & Traction · npm ${metrics.npmFormatted} · MAU ${metrics.mauFormatted} · claims SSOT calibrated`
+    `Architecture & Traction · npm ${metrics.npmFormatted} · claims SSOT calibrated`
   );
 }
 
@@ -992,7 +986,7 @@ export async function runOpenPortfolioTearSheetDeck(): Promise<string> {
     await pptx.writeFile({ fileName: OUT_PPTX });
     console.log(`Wrote ${OUT_PPTX}`);
     console.log(
-      `Traction: npm=${metrics.npmFormatted}${metrics.npmLive ? ' (live)' : ''} · MAU=${metrics.mauFormatted} (TRAC-07)`
+      `Traction: npm=${metrics.npmFormatted}${metrics.npmLive ? ' (live)' : ''}`
     );
     return OUT_PPTX;
   } catch (e) {

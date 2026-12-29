@@ -751,7 +751,7 @@ export default async function BrokerImportPage({ params }: { params: Promise<{ b
                 marginBottom: '12px',
                 color: 'var(--text)'
               }}>
-                Step 3: Sign In to Pocket Portfolio
+                Step 3: Parse locally, or open /import
               </h3>
               <p style={{
                 fontSize: '15px',
@@ -759,8 +759,7 @@ export default async function BrokerImportPage({ params }: { params: Promise<{ b
                 color: 'var(--text-secondary)',
                 margin: '0'
               }}>
-                Sign in to Pocket Portfolio using your Google account to access the CSV import feature. 
-                No registration required - just click "Sign in with Google".
+                /import asks the visitor to sign in with Google or Microsoft. Broker import landers currently parse a CSV in the browser. Sign-in is required for Drive or OneDrive sync.
               </p>
             </div>
 
@@ -877,7 +876,7 @@ export default async function BrokerImportPage({ params }: { params: Promise<{ b
             marginBottom: '24px',
             opacity: 0.9
           }}>
-            Sign in to Pocket Portfolio and import your {config.displayName} trading data in minutes.
+            Drop a {config.displayName} CSV above to parse it in the browser, or open /import and sign in with Google or Microsoft.
           </p>
           <div style={{
             display: 'flex',
@@ -886,7 +885,7 @@ export default async function BrokerImportPage({ params }: { params: Promise<{ b
             flexWrap: 'wrap'
           }}>
             <a
-              href="/dashboard?utm_source=seo&utm_medium=broker_import&utm_campaign=signup&utm_content=broker_guide"
+              href="/import?utm_source=seo&utm_medium=broker_import&utm_campaign=signup&utm_content=broker_guide"
               style={{
                 display: 'inline-block',
                 padding: '14px 28px',
@@ -901,7 +900,7 @@ export default async function BrokerImportPage({ params }: { params: Promise<{ b
                 minWidth: '160px'
               }}
             >
-              Sign in with Google
+              Open /import to sign in with Google or Microsoft
             </a>
             <a
               href="/dashboard?utm_source=seo&utm_medium=broker_import&utm_campaign=csv_import&utm_content=broker_guide"

@@ -136,12 +136,10 @@ const NPM_PACKAGES = [
   '@pocket-portfolio/universal-csv-importer',
 ];
 
-/** TRAC-01 / TRAC-07 — align with lib/canonical-claims.ts NUMBERS_SNAPSHOT */
+/** TRAC-01 — align with lib/canonical-claims.ts NUMBERS_SNAPSHOT. TRAC-07 MAU is removed from public traction. */
 const TRAC_SNAPSHOT = {
   npmAllTime: 9389,
   npmAsOf: '2026-04-20',
-  mau: 4669,
-  mauAsOf: '2026-04-20',
 };
 
 async function fetchPackageTotal(packageName) {
@@ -171,10 +169,6 @@ async function fetchLiveNpmAggregate() {
 }
 
 async function loadMetrics() {
-  const mauK =
-    TRAC_SNAPSHOT.mau >= 1000
-      ? `${(TRAC_SNAPSHOT.mau / 1000).toFixed(1)}K`
-      : String(TRAC_SNAPSHOT.mau);
   let npmFormatted = TRAC_SNAPSHOT.npmAllTime.toLocaleString('en-GB');
   let npmAsOf = TRAC_SNAPSHOT.npmAsOf;
   let npmLiveNote = '';
@@ -191,8 +185,6 @@ async function loadMetrics() {
   }
   return {
     NPM_DOWNLOADS: npmFormatted,
-    MAU: mauK,
-    MAU_AS_OF: TRAC_SNAPSHOT.mauAsOf,
     NPM_AS_OF: npmAsOf,
     NPM_LIVE_NOTE: npmLiveNote,
   };

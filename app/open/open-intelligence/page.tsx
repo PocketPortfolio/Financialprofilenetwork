@@ -95,7 +95,7 @@ export default function OpenIntelligencePage() {
           Intro trailer
         </h2>
         <p style={{ margin: '0 0 18px', fontSize: '14px', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-          Next briefing: {OPEN_INTELLIGENCE.nextBriefing}.
+          {OPEN_INTELLIGENCE.nextBriefingLine}
         </p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
           <a

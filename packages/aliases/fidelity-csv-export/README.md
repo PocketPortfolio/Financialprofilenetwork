@@ -38,7 +38,7 @@ console.log(`Parsed ${result.trades.length} trades`);
 
 ## Visualize Your Data
 
-After parsing, visualize your portfolio instantly at [pocketportfolio.app](https://www.pocketportfolio.app) - no signup required!
+After parsing, open [Pocket Portfolio](https://www.pocketportfolio.app). The ledger is local-first. /import asks the visitor to sign in with Google or Microsoft. Broker import landers currently parse a CSV in the browser. Sign-in is required for Drive or OneDrive sync.
 
 ## Support the Project
 
