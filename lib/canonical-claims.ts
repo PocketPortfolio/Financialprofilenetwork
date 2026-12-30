@@ -1,4 +1,4 @@
-/* growth-harness:GRO-2026-12-30-88b6bbae */
+/* growth-harness:GRO-2026-12-30-f0679e06 */
 /**
  * canonical-claims.ts — Single Source of Truth (SSOT) for Pocket Portfolio's
  * machine-readable identity. Every public surface (/press, /llms.txt, JSON-LD
@@ -1170,10 +1170,10 @@ export const OPEN_LANDING_FOOTER_PATHWAYS = [
  */
 export const OPEN_LANDING_COPY = {
   eyebrow: 'Open Portfolio · for wealth platforms',
-  heroTitle: 'Run AI over wealth data without building another client-ledger warehouse.',
+  heroTitle: 'Use AI on client portfolios while keeping your client data where it is.',
   heroBody:
     'You keep your login and your client data where it already lives. We turn broker and portfolio records into a small approved summary — and only that summary goes to the AI model.',
-  heroCta: 'Book a diligence call',
+  heroCta: 'Book a 30-minute architecture review',
   heroSecondaryCta: 'See how it works',
   heroSecondaryHref: '/architecture',
   proofStrip: {
