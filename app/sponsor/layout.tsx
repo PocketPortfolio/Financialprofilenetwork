@@ -1,10 +1,11 @@
+/* growth-harness:GRO-2026-12-30-fd694840 */
 import { Metadata } from 'next';
 import Script from 'next/script';
 
 export const metadata: Metadata = {
-  title: { absolute: 'Founders Club Pricing | Pocket Portfolio' },
+  title: { absolute: 'Founders Club £12/mo or £100/yr | Pocket Portfolio' },
   description:
-    'Pocket Portfolio Founders Club £12/mo or £100/yr. Free local-first tier. Code Supporter, Developer Utility, and Corporate options.',
+    'Founders Club £12/mo or £100/yr. Free local-first portfolio tracker. Optional Code, Developer, and Corporate plans.',
   openGraph: {
     title: 'Founders Club Pricing | Pocket Portfolio',
     description: 'Founders Club £12/mo or £100/yr. Free local-first portfolio tracker.',
