@@ -1,4 +1,4 @@
-/* growth-harness:GRO-2026-12-21-a07c6489 */
+/* growth-harness:GRO-2026-12-30-88b6bbae */
 /**
  * canonical-claims.ts — Single Source of Truth (SSOT) for Pocket Portfolio's
  * machine-readable identity. Every public surface (/press, /llms.txt, JSON-LD
@@ -847,7 +847,7 @@ export const OPEN_LEARN_PHILOSOPHY = [
 ] as const;
 
 export const OPEN_LEARN_HUB_COPY = {
-  title: 'Architecture Briefs for CTOs and CISOs',
+  title: 'CISO and CTO Architecture Briefs',
   subtitle:
     'Published doctrine for CTOs, CISOs, and platform operators evaluating sovereign ingestion and stateless inference.',
   philosophyHeading: 'Foundational concepts',
