@@ -287,7 +287,7 @@
     "brace-expansion": ">=5.0.12",
     "@ai-sdk/provider-utils": "4.0.33",
     "axios": "1.22.0",
-    "@grpc/grpc-js": ">=1.14.5",
+    "@grpc/grpc-js": "1.14.6",
     "@fastify/busboy": ">=3.2.1",
     "nanoid": "^3.3.19",
     "fast-uri": ">=4.2.3",
