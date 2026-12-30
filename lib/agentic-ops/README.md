@@ -1,7 +1,8 @@
 # Agentic Ops · CISO HITL flagship harness
 
 Internal control plane for Head of Agentic Operations.  
-Doctrine: `docs/command/ciso-hitl-agentic-ops-harness-cmd1-cmd2-org-verdict-2026-12-01.md`
+Doctrine: `docs/command/ciso-hitl-agentic-ops-harness-cmd1-cmd2-org-verdict-2026-12-01.md`  
+Intake (2026-12-30): webhook and backup poll process `low` through `critical`. Unmapped `unknown` stays out. Dev-only low/moderate go to the daily digest. Production-reachable low still requires Eng patch, honourable pre-prod evidence, and CEO HITL Approve. Low does not trigger P0 paging. HITL GET remains view-only; POST is the only mutate path.
 
 ## Routes
 
@@ -11,8 +12,8 @@ Doctrine: `docs/command/ciso-hitl-agentic-ops-harness-cmd1-cmd2-org-verdict-2026
 | `POST /api/agentic-ops/deployment-status` | Wake CISO Verify / Ops after `sec/*` Preview |
 | `GET/POST /api/agentic-ops/hitl` | H1: GET view card · POST Approve/Hold |
 | `POST /api/agentic-ops/dry-run` | Synthetic Moderate drill (`CRON_SECRET`) |
-| `GET /api/cron/agentic-ops-backup-poll` | Backup Dependabot poll + redrive empty `ENG_PATCH` |
-| `GET /api/cron/agentic-ops-dev-digest` | Daily Dev-Only Moderate digest |
+| `GET /api/cron/agentic-ops-backup-poll` | Backup Dependabot poll (low through critical) + redrive empty `ENG_PATCH` |
+| `GET /api/cron/agentic-ops-dev-digest` | Daily Dev-Only digest (low + moderate) |
 
 ## Secrets
 

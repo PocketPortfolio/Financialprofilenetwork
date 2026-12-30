@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 /**
- * Daily Dev-Only Moderate digest — single email batch to CEO (CMD1 alert fatigue).
+ * Daily Dev-Only digest (low + moderate) — single email batch (CMD1 alert fatigue).
  */
 export async function GET(request: Request) {
   const auth = verifyVercelCron(request);
@@ -43,9 +43,8 @@ export async function GET(request: Request) {
   const send = await sendHitlEmail({
     state: {
       ...primary,
-      severity: 'moderate',
       brief_lines: [
-        `DEV-ONLY MODERATE DIGEST (${queued.length} items)`,
+        `DEV-ONLY DIGEST (${queued.length} items)`,
         ...summaryLines.slice(0, 40),
         '6. Review items in admin ledger; Approve link applies to first item only.',
       ],

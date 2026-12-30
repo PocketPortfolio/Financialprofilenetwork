@@ -25,19 +25,25 @@ export interface NormalizedSecurityEvent {
   reason?: string;
 }
 
-function mapSeverity(raw: unknown): SecuritySeverity {
+/** GitHub Dependabot uses `low|medium|high|critical`; webhook/UI often say `moderate`. */
+export function mapGitHubSecuritySeverity(raw: unknown): SecuritySeverity {
   const s = String(raw ?? '').toLowerCase();
   if (s === 'critical') return 'critical';
   if (s === 'high') return 'high';
   if (s === 'moderate' || s === 'medium') return 'moderate';
+  if (s === 'low') return 'low';
   return 'unknown';
 }
 
+/** Harness intake floor. Unmapped `unknown` stays out of the loop. */
+export const HARNESS_MIN_SEVERITY: SecuritySeverity = 'low';
+
 const SEVERITY_RANK: Record<SecuritySeverity, number> = {
   unknown: 0,
-  moderate: 1,
-  high: 2,
-  critical: 3,
+  low: 1,
+  moderate: 2,
+  high: 3,
+  critical: 4,
 };
 
 export function severityAtLeast(sev: SecuritySeverity, min: SecuritySeverity): boolean {
@@ -68,15 +74,17 @@ export function normalizeGitHubSecurityPayload(
   if (eventName === 'code_scanning_alert') {
     const alert = (payload.alert ?? {}) as Record<string, unknown>;
     const rule = (alert.rule ?? {}) as Record<string, unknown>;
-    const severity = mapSeverity(rule.security_severity_level ?? rule.severity ?? alert.severity);
+    const severity = mapGitHubSecuritySeverity(
+      rule.security_severity_level ?? rule.severity ?? alert.severity
+    );
     const id = `codeql-${alert.number ?? rule.id ?? 'unknown'}`;
-    if (!severityAtLeast(severity, 'moderate')) {
+    if (!severityAtLeast(severity, HARNESS_MIN_SEVERITY)) {
       return {
         incident_id: id,
         source_event: 'code_scanning_alert',
         severity,
         should_process: false,
-        reason: 'below moderate',
+        reason: 'below low',
       };
     }
     return {
@@ -93,7 +101,7 @@ export function normalizeGitHubSecurityPayload(
     const securityAdvisory = (alert.security_advisory ?? {}) as Record<string, unknown>;
     const dependency = (alert.dependency ?? {}) as Record<string, unknown>;
     const pkg = (dependency.package ?? {}) as Record<string, unknown>;
-    const severity = mapSeverity(securityAdvisory.severity ?? alert.severity);
+    const severity = mapGitHubSecuritySeverity(securityAdvisory.severity ?? alert.severity);
     const packageName = String(pkg.name ?? '');
     const incident_id = securityAdvisory.ghsa_id
       ? String(securityAdvisory.ghsa_id)
@@ -110,14 +118,14 @@ export function normalizeGitHubSecurityPayload(
         reason: `ignored action=${action}`,
       };
     }
-    if (!severityAtLeast(severity, 'moderate')) {
+    if (!severityAtLeast(severity, HARNESS_MIN_SEVERITY)) {
       return {
         incident_id,
         source_event: 'dependabot_alert',
         severity,
         package: packageName || undefined,
         should_process: false,
-        reason: 'below moderate',
+        reason: 'below low',
       };
     }
     const ref0 = Array.isArray(securityAdvisory.references)
@@ -135,15 +143,16 @@ export function normalizeGitHubSecurityPayload(
 
   if (eventName === 'repository_advisory' || payload.security_advisory) {
     const adv = (payload.security_advisory ?? payload) as Record<string, unknown>;
-    const severity = mapSeverity(adv.severity);
+    const severity = mapGitHubSecuritySeverity(adv.severity);
     const id = String(adv.ghsa_id ?? `advisory-${adv.number ?? 'unknown'}`);
+    const inScope = severityAtLeast(severity, HARNESS_MIN_SEVERITY);
     return {
       incident_id: id,
       source_event: 'repository_advisory',
       severity,
       advisory_url: String(adv.html_url ?? '') || undefined,
-      should_process: severityAtLeast(severity, 'moderate'),
-      reason: severityAtLeast(severity, 'moderate') ? undefined : 'below moderate',
+      should_process: inScope,
+      reason: inScope ? undefined : 'below low',
     };
   }
 

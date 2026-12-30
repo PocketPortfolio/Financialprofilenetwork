@@ -15,7 +15,7 @@ export type SecuritySourceEvent =
   | 'repository_advisory'
   | 'synthetic_dry_run';
 
-export type SecuritySeverity = 'moderate' | 'high' | 'critical' | 'unknown';
+export type SecuritySeverity = 'low' | 'moderate' | 'high' | 'critical' | 'unknown';
 
 export type RuntimeReachability =
   | 'prod_runtime'

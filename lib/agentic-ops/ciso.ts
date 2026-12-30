@@ -57,10 +57,12 @@ export function runCisoTriage(state: SecurityRemediationState): Partial<Security
   }
 
   const reachability = classifyRuntimeReachability(state.package);
-  const isDevOnlyModerate =
-    reachability === 'build_only_devdep' && state.severity === 'moderate';
+  // Dev-only low/moderate stay on the daily digest so production HITL is not flooded.
+  const isDevOnlyDigest =
+    reachability === 'build_only_devdep' &&
+    (state.severity === 'low' || state.severity === 'moderate');
 
-  if (isDevOnlyModerate) {
+  if (isDevOnlyDigest) {
     return {
       stage: 'OPS_PREPROD',
       runtime_reachability: reachability,
@@ -148,7 +150,10 @@ export function shouldImmediatePage(
   if (verdict === 'P0_CONTAINMENT') return true;
   if (severity === 'critical') return true;
   if (severity === 'high' && reachability !== 'build_only_devdep') return true;
-  if (severity === 'moderate' && (reachability === 'prod_runtime' || reachability === 'prod_edge_bundle')) {
+  if (
+    (severity === 'low' || severity === 'moderate') &&
+    (reachability === 'prod_runtime' || reachability === 'prod_edge_bundle')
+  ) {
     return false; // page only after gates + HITL email (not phone)
   }
   return false;

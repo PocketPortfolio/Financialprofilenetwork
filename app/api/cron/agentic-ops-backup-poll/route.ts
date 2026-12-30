@@ -5,6 +5,7 @@ import { verifyVercelCron } from '@/lib/cron/verify-vercel-cron';
 import { pollOpenDependabotAlerts, redriveEngPatch } from '@/lib/agentic-ops/github-api';
 import {
   isServerlessNpmStallError as isStall,
+  securitySeverityRank,
   selectNextEngPatchForCronTick,
 } from '@/lib/agentic-ops/eval-integrity';
 import {
@@ -86,9 +87,7 @@ export async function GET(request: Request) {
       byPkg.set(pkg, incident);
       continue;
     }
-    const rank = (s: string) =>
-      s === 'critical' ? 3 : s === 'high' ? 2 : s === 'moderate' ? 1 : 0;
-    if (rank(incident.severity) > rank(prev.severity)) {
+    if (securitySeverityRank(incident.severity) > securitySeverityRank(prev.severity)) {
       byPkg.set(pkg, incident);
       continue;
     }

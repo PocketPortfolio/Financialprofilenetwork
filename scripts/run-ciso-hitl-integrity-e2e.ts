@@ -56,7 +56,7 @@ async function phaseLiveBoard(): Promise<Gate[]> {
   const gates: Gate[] = [];
   const alerts = await pollOpenDependabotAlerts();
   gates.push({
-    id: 'OPEN_MODERATE_PLUS',
+    id: 'OPEN_LOW_PLUS',
     status: 'GREEN',
     detail: alerts.map((a) => `${a.package}:${a.severity}`).join(', ') || 'none',
   });

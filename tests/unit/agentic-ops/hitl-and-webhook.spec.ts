@@ -9,8 +9,13 @@ import { shouldRemindHitl } from '@/lib/agentic-ops/hitl-remind';
 import { hitlEmailSubject } from '@/lib/agentic-ops/email-hitl';
 import {
   classifyRuntimeReachability,
+  runCisoTriage,
+  shouldImmediatePage,
   validateDiffAllowlist,
 } from '@/lib/agentic-ops/ciso';
+import { createInitialState } from '@/lib/agentic-ops/types';
+import { freezeBlocksSeverity } from '@/lib/agentic-ops/business-ops-calendar';
+import { securitySeverityRank } from '@/lib/agentic-ops/eval-integrity';
 import { isChangeFreezeActive } from '@/lib/agentic-ops/business-ops-calendar';
 
 describe('verifyGitHubWebhookSignature', () => {
@@ -42,6 +47,60 @@ describe('normalizeGitHubSecurityPayload', () => {
     expect(n.should_process).toBe(true);
     expect(n.severity).toBe('high');
     expect(n.package).toBe('next');
+  });
+
+  it('accepts low dependabot alerts', () => {
+    const n = normalizeGitHubSecurityPayload('dependabot_alert', {
+      action: 'created',
+      alert: {
+        number: 3,
+        html_url: 'https://example.com/low',
+        security_advisory: { ghsa_id: 'GHSA-low0-test-0001', severity: 'low' },
+        dependency: { package: { name: 'follow-redirects' } },
+      },
+    });
+    expect(n.should_process).toBe(true);
+    expect(n.severity).toBe('low');
+    expect(n.package).toBe('follow-redirects');
+  });
+
+  it('rejects unmapped dependabot severity', () => {
+    const n = normalizeGitHubSecurityPayload('dependabot_alert', {
+      action: 'created',
+      alert: {
+        number: 4,
+        html_url: 'https://example.com/unknown',
+        security_advisory: { ghsa_id: 'GHSA-unkn-test-0001', severity: 'informational' },
+        dependency: { package: { name: 'next' } },
+      },
+    });
+    expect(n.should_process).toBe(false);
+    expect(n.severity).toBe('unknown');
+    expect(n.reason).toBe('below low');
+  });
+
+  it('accepts low code scanning and repository advisory', () => {
+    const codeql = normalizeGitHubSecurityPayload('code_scanning_alert', {
+      action: 'created',
+      alert: {
+        number: 11,
+        html_url: 'https://example.com/codeql',
+        rule: { id: 'js/low', security_severity_level: 'low' },
+      },
+    });
+    expect(codeql.should_process).toBe(true);
+    expect(codeql.severity).toBe('low');
+
+    const advisory = normalizeGitHubSecurityPayload('repository_advisory', {
+      action: 'published',
+      security_advisory: {
+        ghsa_id: 'GHSA-low0-adv-0001',
+        severity: 'low',
+        html_url: 'https://example.com/adv',
+      },
+    });
+    expect(advisory.should_process).toBe(true);
+    expect(advisory.severity).toBe('low');
   });
 
   it('maps GitHub API medium severity to moderate', () => {
@@ -191,6 +250,54 @@ describe('HITL remind eligibility', () => {
     );
     expect(subject).toContain('REMINDER');
     expect(subject).toContain('GHSA-vr58-973w-rrxh');
+  });
+});
+
+describe('CISO low-severity triage', () => {
+  function incident(partial: {
+    severity: 'low' | 'moderate' | 'high' | 'critical';
+    package: string;
+  }) {
+    return createInitialState({
+      incident_id: 'GHSA-triage-test',
+      source_event: 'dependabot_alert',
+      severity: partial.severity,
+      package: partial.package,
+      trace_id: 'trace-low',
+    });
+  }
+
+  it('queues dev-only low on the digest, same as moderate', () => {
+    const low = runCisoTriage(incident({ severity: 'low', package: 'eslint' }));
+    expect(low.ciso_triage_verdict).toBe('DIGEST');
+    expect(low.hitl_status).toBe('DIGEST_QUEUED');
+    expect(low.stage).toBe('OPS_PREPROD');
+  });
+
+  it('requires a patch for production-reachable low', () => {
+    const low = runCisoTriage(incident({ severity: 'low', package: 'next' }));
+    expect(low.ciso_triage_verdict).toBe('PATCH_REQUIRED');
+    expect(low.stage).toBe('ENG_PATCH');
+    expect(low.ciso_triage_spec?.max_semver_delta).toBe('patch');
+  });
+
+  it('does not P0-page low vulnerabilities', () => {
+    expect(shouldImmediatePage('low', 'prod_runtime', 'PATCH_REQUIRED')).toBe(false);
+    expect(shouldImmediatePage('low', 'build_only_devdep', 'DIGEST')).toBe(false);
+  });
+
+  it('holds low during change freeze', () => {
+    expect(freezeBlocksSeverity('low', { active: true, windowId: 'wed-harness-paradox-slot' })).toBe(
+      true
+    );
+    expect(
+      freezeBlocksSeverity('critical', { active: true, windowId: 'wed-harness-paradox-slot' })
+    ).toBe(false);
+  });
+
+  it('ranks low below moderate on the cron queue', () => {
+    expect(securitySeverityRank('low')).toBeLessThan(securitySeverityRank('moderate'));
+    expect(securitySeverityRank('unknown')).toBe(0);
   });
 });
 
@@ -355,6 +462,15 @@ describe('eval-integrity (harness paradox lessons)', () => {
         '[CISO HITL · MODERATE] Ready to Deploy: websocket-driver (GHSA-j7r2-xppq-m353)'
       )
     ).toBe(false);
+  });
+
+  it('backup poll source includes low alerts and Dependabot cursor pagination', async () => {
+    const { readFileSync } = await import('fs');
+    const { join } = await import('path');
+    const src = readFileSync(join(process.cwd(), 'lib/agentic-ops/github-api.ts'), 'utf8');
+    expect(src).toContain('Returns normalized low+ items');
+    expect(src).toContain('after=');
+    expect(src).not.toContain('page=${page}');
   });
 
   it('cron source must call selectNextEngPatchForCronTick (last-mile priority)', async () => {

@@ -99,6 +99,16 @@ export function isHitlWakeStallError(error: string | null | undefined): boolean 
   );
 }
 
+/** unknown=0 · low=1 · moderate/medium=2 · high=3 · critical=4 */
+export function securitySeverityRank(severity: string | null | undefined): number {
+  const s = String(severity ?? '').toLowerCase();
+  if (s === 'critical') return 4;
+  if (s === 'high') return 3;
+  if (s === 'moderate' || s === 'medium') return 2;
+  if (s === 'low') return 1;
+  return 0;
+}
+
 /** Cron candidate — enough fields to score last-mile vs new-bump. */
 export type CronEngPatchCandidate = {
   incident_id: string;
@@ -119,14 +129,7 @@ export function scoreCronEngPatchPriority(c: CronEngPatchCandidate): number {
       ? 100
       : 0;
   const stall = isServerlessNpmStallError(c.error) ? 10 : 0;
-  const rank =
-    c.severity === 'critical'
-      ? 3
-      : c.severity === 'high'
-        ? 2
-        : c.severity === 'moderate'
-          ? 1
-          : 0;
+  const rank = securitySeverityRank(c.severity);
   return waiting + stall + rank;
 }
 

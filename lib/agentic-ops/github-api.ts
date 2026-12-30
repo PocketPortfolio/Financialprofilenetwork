@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { promisify } from 'util';
-import type { SecurityRemediationState } from './types';
+import type { SecurityRemediationState, SecuritySeverity } from './types';
 import { appendTrace } from './state-ledger';
 import {
   isServerlessNpmStallError,
@@ -12,6 +12,7 @@ import {
   selectTargetPatchedVersion,
   shouldShortCircuitAlreadyAhead,
 } from './eval-integrity';
+import { mapGitHubSecuritySeverity } from './github-webhook';
 
 const execFileAsync = promisify(execFile);
 
@@ -40,13 +41,9 @@ async function gh(
   });
 }
 
-function mapApiSeverity(raw: unknown): 'moderate' | 'high' | 'critical' | null {
-  const s = String(raw ?? '').toLowerCase();
-  if (s === 'critical') return 'critical';
-  if (s === 'high') return 'high';
-  // GitHub Dependabot API uses "medium"; webhook/UI often say "moderate"
-  if (s === 'moderate' || s === 'medium') return 'moderate';
-  return null;
+function mapApiSeverity(raw: unknown): Exclude<SecuritySeverity, 'unknown'> | null {
+  const mapped = mapGitHubSecuritySeverity(raw);
+  return mapped === 'unknown' ? null : mapped;
 }
 
 async function getMainSha(
@@ -127,17 +124,36 @@ function mapDependabotPatchAlerts(data: Array<Record<string, unknown>>) {
   });
 }
 
+/** Dependabot alerts reject `page=`; follow GitHub cursor (`after`) from Link. */
+function nextDependabotAfterCursor(linkHeader: string | null): string | null {
+  if (!linkHeader) return null;
+  const next = linkHeader.split(',').find((part) => part.includes('rel="next"'));
+  if (!next) return null;
+  const match = next.match(/[?&]after=([^&>]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
 async function fetchDependabotAlertsByState(
   cfg: { token: string; owner: string; repo: string },
   state: 'open' | 'fixed' | 'dismissed' | 'auto_dismissed'
 ): Promise<Array<Record<string, unknown>>> {
-  const res = await gh(
-    `/repos/${cfg.owner}/${cfg.repo}/dependabot/alerts?state=${state}&per_page=100`,
-    { token: cfg.token }
-  );
-  if (!res.ok) return [];
-  const data = (await res.json()) as Array<Record<string, unknown>>;
-  return Array.isArray(data) ? data : [];
+  const out: Array<Record<string, unknown>> = [];
+  let after: string | null = null;
+  // Dependabot boards can exceed one page once low alerts are in harness scope.
+  for (let i = 0; i < 10; i++) {
+    const cursor = after ? `&after=${encodeURIComponent(after)}` : '';
+    const res = await gh(
+      `/repos/${cfg.owner}/${cfg.repo}/dependabot/alerts?state=${state}&per_page=100${cursor}`,
+      { token: cfg.token }
+    );
+    if (!res.ok) return out;
+    const data = (await res.json()) as Array<Record<string, unknown>>;
+    if (!Array.isArray(data) || data.length === 0) break;
+    out.push(...data);
+    after = nextDependabotAfterCursor(res.headers.get('link'));
+    if (!after) break;
+  }
+  return out;
 }
 
 async function patchedVersionFromAdvisory(
@@ -629,20 +645,21 @@ export async function reconcileDependabotAlertsAfterPromote(opts: {
     null;
   const installedClean = installedPin ? installedPin.replace(/^[=^~>=<\s]+/, '').trim() : null;
 
-  const res = await gh(
-    `/repos/${cfg.owner}/${cfg.repo}/dependabot/alerts?state=open&per_page=100`,
-    { token: cfg.token }
-  );
-  if (!res.ok) {
-    return {
-      ok: false,
-      closed: [],
-      left_open: [{ number: 0, detail: `list_alerts_${res.status}` }],
-      installed_pin: installedClean,
-    };
+  const alerts = await fetchDependabotAlertsByState(cfg, 'open');
+  if (!alerts.length) {
+    const probe = await gh(
+      `/repos/${cfg.owner}/${cfg.repo}/dependabot/alerts?state=open&per_page=1`,
+      { token: cfg.token }
+    );
+    if (!probe.ok) {
+      return {
+        ok: false,
+        closed: [],
+        left_open: [{ number: 0, detail: `list_alerts_${probe.status}` }],
+        installed_pin: installedClean,
+      };
+    }
   }
-
-  const alerts = (await res.json()) as Array<Record<string, unknown>>;
   const closed: number[] = [];
   const left_open: Array<{ number: number; detail: string }> = [];
 
@@ -714,11 +731,11 @@ export async function reconcileDependabotAlertsAfterPromote(opts: {
   };
 }
 
-/** Poll open Dependabot alerts (backup cron). Returns normalized moderate+ items. */
+/** Poll open Dependabot alerts (backup cron). Returns normalized low+ items. */
 export async function pollOpenDependabotAlerts(): Promise<
   Array<{
     incident_id: string;
-    severity: 'moderate' | 'high' | 'critical';
+    severity: Exclude<SecuritySeverity, 'unknown'>;
     package?: string;
     advisory_url?: string;
   }>
@@ -726,15 +743,10 @@ export async function pollOpenDependabotAlerts(): Promise<
   const cfg = githubConfig();
   if (!cfg) return [];
 
-  const res = await gh(
-    `/repos/${cfg.owner}/${cfg.repo}/dependabot/alerts?state=open&per_page=50`,
-    { token: cfg.token }
-  );
-  if (!res.ok) return [];
-  const data = (await res.json()) as Array<Record<string, unknown>>;
+  const data = await fetchDependabotAlertsByState(cfg, 'open');
   const out: Array<{
     incident_id: string;
-    severity: 'moderate' | 'high' | 'critical';
+    severity: Exclude<SecuritySeverity, 'unknown'>;
     package?: string;
     advisory_url?: string;
   }> = [];
