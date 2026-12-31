@@ -278,7 +278,7 @@
     "fast-xml-parser": "5.12.1",
     "esbuild": ">=0.28.1",
     "undici": ">=6.24.0",
-    "glob": "14.0.8",
+    "glob": "15.0.14",
     "websocket-driver": "0.8.3",
     "tar": "8.2.2",
     "ws": "8.23.4",
