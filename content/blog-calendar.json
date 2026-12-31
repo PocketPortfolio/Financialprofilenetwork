@@ -2020,7 +2020,7 @@
     "date": "2026-12-31",
     "title": "From REST to Files: A New Paradigm for Financial APIs",
     "slug": "from-rest-to-files-a-new-paradigm-for-financial-apis",
-    "status": "pending",
+    "status": "published",
     "pillar": "technical",
     "keywords": [
       "json",
@@ -2030,6 +2030,7 @@
       "developer tools"
     ],
     "category": "deep-dive",
-    "scheduledTime": "09:00"
+    "scheduledTime": "09:00",
+    "publishedAt": "2026-12-31T09:00:41.695Z"
   }
 ]
