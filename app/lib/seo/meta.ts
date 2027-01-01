@@ -1,3 +1,4 @@
+/* growth-harness:GRO-2027-01-01-e2059ef7 */
 /**
  * SEO Metadata Helpers
  * Consistent, production-safe meta tags for Pocket Portfolio
@@ -11,10 +12,10 @@ export const siteConfig = {
    * Google to show us for collision queries.
    */
   // SERP title budget ≤70 chars (incl. brand). Long buyer phrases live in H1/body for AEO.
-  title: 'Pocket Portfolio | Local-First AI CSV Tracker',
+  title: 'Pocket Portfolio | Local-First CSV Portfolio Tracker',
   // Bing/Google snippet budget ~25–160 chars.
   description:
-    'Local-first portfolio tracker with Pocket Analyst. Import broker CSVs in your browser — ISA, SIPP, GIA — no open banking.',
+    'Track ISA, SIPP and GIA investments in your browser. Import broker CSVs and ask Pocket Analyst about your portfolio — no open banking.',
   url: 'https://www.pocketportfolio.app',
   ogImage:
     'https://www.pocketportfolio.app/api/og?title=Pocket%20Portfolio&description=Local-First%20Portfolio%20Tracker%20(100%25%20Private)&v=7',
